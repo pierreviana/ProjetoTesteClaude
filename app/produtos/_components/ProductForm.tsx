@@ -1,0 +1,145 @@
+"use client";
+
+import { useActionState } from "react";
+import Link from "next/link";
+import { Button, buttonClassName } from "@/components/ui/Button";
+import { FormField } from "@/components/ui/FormField";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
+import { Textarea } from "@/components/ui/Textarea";
+import { IMAGE_SLOTS } from "@/lib/products/images";
+import { PRODUCT_UNITS, PRODUCT_UNIT_LABELS } from "@/lib/products/units";
+import { initialProductFormState, type ProductFormState } from "../form-state";
+import { ImageSlotInput } from "./ImageSlotInput";
+
+// Client Component: needs useActionState for pending state and server errors.
+
+export interface ProductFormValues {
+  name: string;
+  description: string;
+  price: string;
+  unit: string;
+}
+
+export interface ProductFormProps {
+  action: (state: ProductFormState, formData: FormData) => Promise<ProductFormState>;
+  defaultValues?: ProductFormValues;
+  /** Image id per slot (index = position) for the edit form. */
+  existingImages?: (string | null)[];
+  submitLabel: string;
+}
+
+const EMPTY: ProductFormValues = { name: "", description: "", price: "", unit: "" };
+
+export function ProductForm({ action, defaultValues = EMPTY, existingImages = [], submitLabel }: ProductFormProps) {
+  const [state, formAction, pending] = useActionState(action, initialProductFormState);
+
+  const errors = state.ok ? undefined : state.fieldErrors;
+  const message = state.ok ? undefined : state.message;
+  // After a failed submit React resets the form; re-fill the text fields.
+  const values: ProductFormValues =
+    !state.ok && state.values
+      ? {
+          name: state.values.name ?? "",
+          description: state.values.description ?? "",
+          price: state.values.price ?? "",
+          unit: state.values.unit ?? "",
+        }
+      : defaultValues;
+
+  return (
+    <form action={formAction} noValidate className="flex max-w-3xl flex-col gap-5">
+      {message ? (
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {message}
+        </p>
+      ) : null}
+
+      <FormField id="name" label="Nome" errors={errors?.name}>
+        <Input
+          id="name"
+          name="name"
+          required
+          maxLength={120}
+          defaultValue={values.name}
+          invalid={Boolean(errors?.name)}
+          aria-describedby={errors?.name ? "name-error" : undefined}
+        />
+      </FormField>
+
+      <FormField id="description" label="Descrição (opcional)" hint="Até 2000 caracteres" errors={errors?.description}>
+        <Textarea
+          id="description"
+          name="description"
+          rows={4}
+          maxLength={2000}
+          defaultValue={values.description}
+          invalid={Boolean(errors?.description)}
+          aria-describedby={errors?.description ? "description-error" : "description-hint"}
+        />
+      </FormField>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <FormField id="price" label="Valor (R$)" hint="Ex.: 1.234,56" errors={errors?.price}>
+          <Input
+            id="price"
+            name="price"
+            inputMode="decimal"
+            required
+            placeholder="0,00"
+            defaultValue={values.price}
+            invalid={Boolean(errors?.price)}
+            aria-describedby={errors?.price ? "price-error" : "price-hint"}
+          />
+        </FormField>
+
+        <FormField id="unit" label="Unidade de medida" errors={errors?.unit}>
+          {/* key: a <select> only applies defaultValue on mount, and React resets
+              the form after a failed submit — remount so the sent unit sticks. */}
+          <Select
+            key={values.unit}
+            id="unit"
+            name="unit"
+            required
+            defaultValue={values.unit}
+            invalid={Boolean(errors?.unit)}
+            aria-describedby={errors?.unit ? "unit-error" : undefined}
+          >
+            <option value="" disabled>
+              Selecione…
+            </option>
+            {PRODUCT_UNITS.map((unit) => (
+              <option key={unit} value={unit}>
+                {PRODUCT_UNIT_LABELS[unit]}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-medium text-zinc-800">Imagens (opcional)</p>
+        <p className="text-xs text-zinc-500">Até 3 imagens JPEG, PNG ou WebP, com no máximo 2 MB cada.</p>
+        <div className="grid gap-4 sm:grid-cols-3">
+          {Array.from({ length: IMAGE_SLOTS }, (_, position) => (
+            <ImageSlotInput
+              key={position}
+              position={position}
+              existingImageId={existingImages[position] ?? null}
+              errors={errors?.[`image_${position}`]}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="flex gap-3">
+        <Button type="submit" disabled={pending}>
+          {pending ? "Salvando…" : submitLabel}
+        </Button>
+        <Link href="/produtos" className={buttonClassName("secondary")}>
+          Cancelar
+        </Link>
+      </div>
+    </form>
+  );
+}

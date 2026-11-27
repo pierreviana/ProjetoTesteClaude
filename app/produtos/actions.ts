@@ -1,0 +1,152 @@
+"use server";
+
+import { updateTag } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireSession } from "@/lib/auth/current-user";
+import { ProductNotFoundError } from "@/lib/products/errors";
+import { validateImageFile } from "@/lib/products/images";
+import { createProduct, deleteProduct, updateProduct, type ImageSlotChange } from "@/lib/products/repository";
+import {
+  createProductSchema,
+  imageSlotsFromForm,
+  productFormToObject,
+  productIdSchema,
+  toFieldErrors,
+  updateProductSchema,
+  type ImageSlotRequest,
+} from "@/lib/products/schema";
+import { PRODUCTS_TAG, productTag } from "./cache-tags";
+import type { ProductFormState } from "./form-state";
+
+// Server Actions are public endpoints (gotchas #2/#11/#5): every action first
+// requires a valid session (proxy.ts is only an optimistic check), then
+// validates every input — id, text fields and each uploaded file.
+// Request body size is capped by experimental.serverActions.bodySizeLimit.
+
+const NOT_FOUND_MESSAGE = "Produto não encontrado. Ele pode ter sido excluído.";
+const UNEXPECTED_MESSAGE = "Não foi possível salvar o produto. Tente novamente.";
+const FILES_LOST_HINT = "Selecione as imagens novamente antes de salvar.";
+
+function submittedValues(formData: FormData): Record<string, string> {
+  const get = (key: string): string => {
+    const value = formData.get(key);
+    return typeof value === "string" ? value : "";
+  };
+  return { name: get("name"), description: get("description"), price: get("price"), unit: get("unit") };
+}
+
+/** Validates every uploaded file; returns per-slot field errors or the changes to apply. */
+async function validateImageSlots(
+  slots: ImageSlotRequest[],
+): Promise<{ ok: true; changes: ImageSlotChange[] } | { ok: false; fieldErrors: Record<string, string[]> }> {
+  const fieldErrors: Record<string, string[]> = {};
+  const changes: ImageSlotChange[] = [];
+  for (const slot of slots) {
+    if (!slot.file) {
+      changes.push({ position: slot.position, remove: slot.remove, image: null });
+      continue;
+    }
+    const result = await validateImageFile(slot.file);
+    if (result.ok) changes.push({ position: slot.position, remove: slot.remove, image: result.image });
+    else fieldErrors[`image_${slot.position}`] = [result.error];
+  }
+  return Object.keys(fieldErrors).length ? { ok: false, fieldErrors } : { ok: true, changes };
+}
+
+function hasFiles(slots: ImageSlotRequest[]): boolean {
+  return slots.some((slot) => slot.file !== null);
+}
+
+function failure(
+  values: Record<string, string>,
+  slots: ImageSlotRequest[],
+  extra: { fieldErrors?: Record<string, string[]>; message?: string },
+): ProductFormState {
+  // Browsers cannot re-fill file inputs, so warn when chosen files were lost.
+  const message = extra.message ?? (hasFiles(slots) ? FILES_LOST_HINT : undefined);
+  return { ok: false, values, ...extra, message };
+}
+
+export async function createProductAction(
+  _prevState: ProductFormState,
+  formData: FormData,
+): Promise<ProductFormState> {
+  await requireSession();
+  const values = submittedValues(formData);
+  const slots = imageSlotsFromForm(formData);
+
+  const parsed = createProductSchema.safeParse(productFormToObject(formData));
+  const images = await validateImageSlots(slots);
+  if (!parsed.success || !images.ok) {
+    return failure(values, slots, {
+      fieldErrors: {
+        ...(parsed.success ? {} : toFieldErrors(parsed.error)),
+        ...(images.ok ? {} : images.fieldErrors),
+      },
+    });
+  }
+
+  try {
+    await createProduct(parsed.data, images.changes);
+  } catch (error) {
+    console.error("[products] unexpected create error", error);
+    return failure(values, slots, { message: UNEXPECTED_MESSAGE });
+  }
+
+  updateTag(PRODUCTS_TAG);
+  redirect("/produtos"); // throws: must stay outside try/catch
+}
+
+export async function updateProductAction(
+  id: unknown,
+  _prevState: ProductFormState,
+  formData: FormData,
+): Promise<ProductFormState> {
+  await requireSession();
+  const values = submittedValues(formData);
+  const slots = imageSlotsFromForm(formData);
+
+  const parsedId = productIdSchema.safeParse(id);
+  if (!parsedId.success) return failure(values, slots, { message: NOT_FOUND_MESSAGE });
+
+  const parsed = updateProductSchema.safeParse(productFormToObject(formData));
+  const images = await validateImageSlots(slots);
+  if (!parsed.success || !images.ok) {
+    return failure(values, slots, {
+      fieldErrors: {
+        ...(parsed.success ? {} : toFieldErrors(parsed.error)),
+        ...(images.ok ? {} : images.fieldErrors),
+      },
+    });
+  }
+
+  try {
+    await updateProduct(parsedId.data, parsed.data, images.changes);
+  } catch (error) {
+    if (error instanceof ProductNotFoundError) return failure(values, slots, { message: NOT_FOUND_MESSAGE });
+    console.error("[products] unexpected update error", error);
+    return failure(values, slots, { message: UNEXPECTED_MESSAGE });
+  }
+
+  updateTag(PRODUCTS_TAG);
+  updateTag(productTag(parsedId.data));
+  redirect("/produtos");
+}
+
+export async function deleteProductAction(id: unknown): Promise<ProductFormState> {
+  await requireSession();
+  const parsedId = productIdSchema.safeParse(id);
+  if (!parsedId.success) return { ok: false, message: NOT_FOUND_MESSAGE };
+
+  try {
+    await deleteProduct(parsedId.data);
+  } catch (error) {
+    if (error instanceof ProductNotFoundError) return { ok: false, message: NOT_FOUND_MESSAGE };
+    console.error("[products] unexpected delete error", error);
+    return { ok: false, message: "Não foi possível excluir o produto. Tente novamente." };
+  }
+
+  updateTag(PRODUCTS_TAG);
+  updateTag(productTag(parsedId.data));
+  redirect("/produtos");
+}
