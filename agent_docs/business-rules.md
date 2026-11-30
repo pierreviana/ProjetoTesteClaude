@@ -18,8 +18,9 @@ When a new rule appears, ask the developer and record it here.
 | createdAt | DateTime | automatic |
 | updatedAt | DateTime | automatic |
 
-- **Email uniqueness:** a duplicate email (on create or update) returns the
-  field error `"Já existe um cliente com este e-mail"` on `email`. It must be
+- **Email uniqueness (per company):** a duplicate email in the same company
+  (on create or update) returns the field error
+  `"Já existe um cliente com este e-mail"` on `email`. It must be
   enforced by a unique index and by handling Prisma's unique-constraint
   violation (`P2002`) — a pre-insert check alone is not enough (race condition).
 - **Normalization happens on the server** (Zod schema): name trimmed, email
@@ -27,7 +28,8 @@ When a new rule appears, ask the developer and record it here.
   An empty phone is stored as `null`.
 - **Deletion is permanent (hard delete)** and the UI must always ask for
   confirmation before deleting.
-- **No CPF or identity documents** — see `agent_docs/security.md`.
+- **No CPF or identity documents on Customer** — see `agent_docs/security.md`
+  (a CPF may be attached to a *sale* only — see Sales → CPF on the sale).
 
 ## Listing
 
@@ -94,7 +96,7 @@ by Claude — the developer asked not to be consulted; revisit if wrong.
   blank keeps the current password.
 - **Duplicate email** → field error `"Já existe um usuário com este e-mail"`
   (Prisma `P2002`, like Customer).
-- **No roles yet:** every active user can manage customers, products and users.
+- **Profiles:** Global or Empresa — see Companies → Users and profiles.
 - **Self-protection (avoid lock-out):** a user cannot delete or deactivate
   their own account.
 - **Deletion:** hard delete, confirmed in the UI; the user's sessions are
@@ -103,12 +105,191 @@ by Claude — the developer asked not to be consulted; revisit if wrong.
   sessions** (on a self password change the current session is kept).
 - Listing: search by name OR email, 10 per page, `createdAt` desc.
 
+## Login screen
+
+Requested by the developer on 2026-11-30.
+
+- **Any failure — e-mail wrong or malformed, password wrong or missing, or
+  both — gets the same treatment** (developer, 2026-11-30): both fields are
+  cleared, the focus goes back to the e-mail field, and one generic message
+  is shown: "E-mail ou senha inválidos." (no per-field errors). A submission
+  with both fields empty shows "Informe o e-mail e a senha." and is not
+  counted as an attempt.
+- **Lockout:** after **3 failed attempts** (wrong email or password), new
+  attempts are **blocked for 10 seconds**. The screen shows a countdown and
+  disables the form; the block is enforced on the server (the client only
+  mirrors it). After the 10 s, 3 more attempts are allowed; a successful login
+  resets the counter.
+- Failures are counted **per e-mail and per client IP** (whichever reaches 3
+  first locks), so neither switching e-mails from one machine nor many
+  machines against one e-mail bypasses it. A malformed e-mail counts as a
+  wrong attempt too.
+
+## Companies (multi-company) — added 2026-11-30
+
+Requested by the developer: the system serves several companies; every user
+belongs to one company or is a **global administrator**.
+
+### Company
+
+| Field       | Rule |
+|-------------|------|
+| cnpj        | required, check-digit validated, stored as 14 digits, **unique** |
+| legalName   | razão social — required, 2–150 characters |
+| tradeName   | nome fantasia — optional, up to 120 (shown as the company name when present) |
+| address     | CEP (8 digits), logradouro, número, complemento (optional), bairro, cidade, UF (one of the 27) — all required except complemento |
+| active      | default `true`; users of an inactive company cannot log in |
+
+- Only **global** users see and manage companies (list with filters, cards/
+  table, PDF, create, edit, delete).
+- A company can only be deleted when it has no users, customers, products or
+  sales (deactivate it instead).
+- Existing data (before multi-company) was moved to **"Empresa Padrão"**
+  (placeholder CNPJ 11.222.333/0001-81 and address — edit them).
+
+### Users and profiles
+
+- Profile: **Global** (no company, sees every company) or **Empresa** (exactly
+  one company). Enforced by a database CHECK.
+- The developer's account and the seed admin are global (set by the seed from
+  `SEED_GLOBAL_EMAILS` in `.env` — no e-mails in committed files).
+- **Global user:** right after login chooses a company; every list, form,
+  sale and report then shows only that company's data. Can switch company at
+  any time (header). Can create global or company users of any company.
+- **Company user:** logs straight into their company's data; never sees other
+  companies. Manages only users of their own company and can never create or
+  promote a global user.
+- Customer e-mail uniqueness is **per company**; user e-mail (login) stays
+  unique across the whole system.
+
+### Data scoping
+
+- Customers, products (and images), sales (and items) belong to a company.
+  Every read and write filters by the **active company** resolved on the
+  server — never by a company id sent from the browser.
+- Sales: one open sale per operator **per company**. Sellers offered are the
+  company's active users plus global users.
+
 ## Access control
 
-- Every page except `/login` requires a logged-in, active user; so do all
-  Server Actions and the product image route.
+- The app has a single URL (`/`, see architecture.md): without a logged-in,
+  active user it shows the login screen. All Server Actions and Route Handlers
+  (images, reports) require a session too.
 - The first user comes from the seed (`SEED_ADMIN_EMAIL` /
   `SEED_ADMIN_PASSWORD` in `.env`); there is no public sign-up.
+
+## Sales (PDV screen)
+
+Requested by the developer on 2026-11-30 with a reference image (layout and
+fields only — visuals follow this system's design). Decisions confirmed by the
+developer: CPF only on the sale, sales persisted, function keys except F9.
+Details below chosen by Claude; revisit if wrong.
+
+- **One open sale per operator** (the logged-in user). It is created on the
+  first change and stays open if the operator leaves (ESC) — it is resumed
+  next time. Status: `ABERTA` → `FINALIZADA` (F2) or `CANCELADA` (F5).
+- **Header:** customer (optional — empty = "Consumidor final"), seller (an
+  active user, default = the operator), CPF (optional, see below).
+- **Items:** product, quantity (up to 3 decimals, > 0), unit and unit price
+  **copied from the product at the moment it is added** (later price changes
+  do not alter the sale), discount as **% or R$ — never both** (≤ item gross
+  value). Item total = quantity × unit price − discount, rounded to cents.
+  The unit price always comes from the database, never from the browser.
+- Sale total = sum of item totals. A sale can only be finalized with at least
+  one item; finalized/cancelled sales are read-only.
+- Product/customer names are copied into the sale (snapshot), so deleting a
+  product or customer later keeps the sale readable. **Users who registered or
+  sold in a sale cannot be deleted** (deactivate them instead).
+- F6 cancels (removes) the last item, after confirmation; each row also has
+  its own remove button. Keyboard: ESC sair, F2 finalizar, F3 produto,
+  F4 cliente, F5 cancelar venda, F6 cancelar item, F7 vendedor, F8 CPF.
+  No fiscal menu (F9) — fiscal documents (NFC-e) are out of scope.
+- Footer shows "Caixa 001" (single register for now), operator and date.
+
+### Sales listing (added 2026-11-30)
+
+- Menu and home have two options: **Vendas** (this listing) and **Realizar
+  venda** (the PDV form).
+- Lists closed sales only (`FINALIZADA` and `CANCELADA`); the operator's open
+  sale is not listed. Sales are read-only: no edit/delete from the list.
+- "Data" of a sale = when it was closed (`finishedAt`, set on finalize *and*
+  on cancel). Ordered by that date, newest first; 10 per page; cards/table.
+- Search: sale number (digits) or customer name (case-insensitive).
+- Filters: status (finalizadas / canceladas), vendedor, período (de / até,
+  dates in America/Sao_Paulo, inclusive).
+- CPF appears masked (`***.456.789-**`) in cards, table and PDF.
+- PDF report: same search + filters, columns nº, data, cliente, vendedor,
+  status, total, plus a final line with the sum of **finalized** sales only
+  (cancelled sales are listed but not added up).
+
+### CPF on the sale
+
+- Optional ("CPF na nota"). Stored **only on the sale** — never on Customer.
+- Validated by the check digits; stored as 11 digits.
+- Shown in full only on the open sale's screen (it was just typed); anywhere
+  else (lists, reports, logs) it must be masked: `***.456.789-**`.
+
+## Sales dashboard (added 2026-11-30)
+
+Requested by the developer ("dashboard de vendas"); indicators suggested by
+Claude and accepted. Menu tab **Dashboard** + home card.
+
+- Scoped to the **active company** (server-resolved); counts only closed
+  sales by `finishedAt` (America/Sao_Paulo days). The open sale is ignored.
+- **Filters:** período (hoje, últimos 7 dias, últimos 30 dias — default, este
+  mês, mês passado, personalizado de/até; inverted dates are swapped, max 366
+  days) and vendedor. Kept in the navigation state like the list filters.
+- **Comparison:** every KPI compares with the previous period of the same
+  length immediately before it (▲/▼ %; "sem base" when the previous is zero).
+  For discounts and cancellations an increase is shown as bad (red).
+- **KPIs:** faturamento (sum of finalized totals), vendas finalizadas, ticket
+  médio (faturamento ÷ vendas, rounded to cents), itens por venda (item lines ÷
+  vendas), descontos concedidos (R$ and % of gross = faturamento + descontos),
+  vendas canceladas (count, R$ and rate over closed sales).
+- **Chart:** faturamento per day (every day shown, empty days = 0); periods
+  longer than 62 days are grouped by month. Values also available as a table.
+- **Top 10 produtos** by revenue and by quantity (product name/unit snapshot
+  from the sale items, finalized sales only).
+- **Desempenho por vendedor:** faturamento, vendas, ticket médio, descontos,
+  canceladas (sortable table).
+- Out of scope until new data exists: margin/profit (product cost), payment
+  method, stock, goals.
+
+## List filters
+
+Requested by the developer on 2026-11-29 ("search filters on every listing").
+Filters chosen by Claude without consultation; revisit if wrong.
+
+| List      | Filters (all optional, combined with AND and with the text search) |
+|-----------|---------------------------------------------------------------------|
+| Customers | status (ativos / inativos), telefone (com / sem)                    |
+| Products  | unidade (one of the units), preço mínimo / máximo (inclusive), imagem (com / sem) |
+| Users     | status (ativos / inativos), acesso (nunca entrou / entrou nos últimos 30 dias) |
+
+- Filters are saved in the server-side navigation state (single URL), so they
+  survive pagination, the cards/table switch and leaving/returning to the list.
+  Invalid values are ignored (never an error page).
+- Price bounds accept the same formats as the product form (`1.234,56`).
+- **PDF reports apply the same search + filters** as the list on screen and
+  print them in the report header.
+
+## PDF reports
+
+Requested by the developer on 2026-11-29 ("PDF report option for each
+registry"). Details chosen by Claude without consultation; revisit if wrong.
+
+- One report per registry: customers, products, users — button **Gerar PDF**
+  on each list, downloaded directly (`/api/relatorios/<registry>`).
+- The report honours the **current search and filters** but includes **all
+  matching records**, not just the page on screen, ordered like the list.
+- Hard cap of **5,000 rows** per report (protects the server); when the cap is
+  hit the PDF says the list was truncated.
+- Columns: customers → name, email, phone, status; products → name, unit,
+  price; users → name, email, status, last login (never the password hash).
+- Header shows title, filter, total, generation time (America/Sao_Paulo) and
+  who generated it; every page has "Página X de Y".
+- Requires a logged-in active user (401 otherwise); never cached
+  (`Cache-Control: private, no-store`).
 
 ## Agent Operating Notes — Next.js 2026
 

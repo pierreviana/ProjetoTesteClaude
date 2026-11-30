@@ -12,8 +12,24 @@ class RedirectSignal extends Error {
 }
 
 vi.mock("@/lib/users/repository", () => repo);
-vi.mock("@/lib/auth/current-user", () => auth);
+const COMPANY = "ccompanyactive00000000001";
+vi.mock("@/lib/auth/company", () => ({
+  requireCompanyContext: async () => ({ session: await auth.requireSession(), company: { id: COMPANY, name: "Empresa" } }),
+  isGlobal: (session: { user: { role?: string } }) => session.user.role === "GLOBAL",
+  userScopeFor: (context: { session: { user: { role?: string } }; company: { id: string } }) => ({
+    kind: context.session.user.role === "GLOBAL" ? "global" : "company",
+    companyId: context.company.id,
+  }),
+}));
 vi.mock("next/cache", () => ({ updateTag }));
+// Single URL: actions finish with navigate() (nav-state cookie + redirect to "/").
+vi.mock("@/lib/navigation/server", () => ({
+  navigate: (update: (state: { screen: string; lists: object }) => { screen: string }) => {
+    const next = update({ screen: "home", lists: {} });
+    throw Object.assign(new Error("navigate"), { url: "/", screen: next.screen });
+  },
+}));
+
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new RedirectSignal(url);
@@ -25,7 +41,10 @@ const { createUserAction, updateUserAction, deleteUserAction } = await import(".
 const ME = "cmeuser00000000000000000001";
 const OTHER = "cotheruser000000000000000002";
 const idle = { ok: true } as const;
-const session = { sessionId: "s-me", expiresAt: new Date(), user: { id: ME, name: "Eu", email: "eu@example.com" } };
+// Default actor: a company user of COMPANY.
+const session = { sessionId: "s-me", expiresAt: new Date(), user: { id: ME, name: "Eu", email: "eu@example.com", role: "EMPRESA", companyId: COMPANY } };
+const globalSession = { ...session, user: { ...session.user, role: "GLOBAL", companyId: null } };
+const companyScope = { kind: "company", companyId: COMPANY };
 
 function form(fields: Record<string, string>): FormData {
   const data = new FormData();
@@ -43,13 +62,13 @@ beforeEach(() => {
 });
 
 describe("authentication", () => {
-  it("every action redirects to /login without a session and never writes", async () => {
+  it("every action redirects to / (login screen) without a session and never writes", async () => {
     auth.requireSession.mockImplementation(() => {
-      throw new RedirectSignal("/login");
+      throw new RedirectSignal("/");
     });
-    await expect(createUserAction(idle, validForm())).rejects.toMatchObject({ url: "/login" });
-    await expect(updateUserAction(OTHER, idle, validForm())).rejects.toMatchObject({ url: "/login" });
-    await expect(deleteUserAction(OTHER)).rejects.toMatchObject({ url: "/login" });
+    await expect(createUserAction(idle, validForm())).rejects.toMatchObject({ url: "/" });
+    await expect(updateUserAction(OTHER, idle, validForm())).rejects.toMatchObject({ url: "/" });
+    await expect(deleteUserAction(OTHER)).rejects.toMatchObject({ url: "/" });
     expect(repo.createUser).not.toHaveBeenCalled();
     expect(repo.updateUser).not.toHaveBeenCalled();
     expect(repo.deleteUser).not.toHaveBeenCalled();
@@ -75,8 +94,15 @@ describe("createUserAction", () => {
   });
 
   it("creates with normalized data, invalidates the list and redirects", async () => {
-    await expect(createUserAction(idle, validForm())).rejects.toMatchObject({ url: "/usuarios" });
-    expect(repo.createUser).toHaveBeenCalledWith({ name: "Ana", email: "ana@example.com", password: "senha segura", active: true });
+    await expect(createUserAction(idle, validForm())).rejects.toMatchObject({ url: "/", screen: "usuarios" });
+    expect(repo.createUser).toHaveBeenCalledWith({
+      name: "Ana",
+      email: "ana@example.com",
+      password: "senha segura",
+      active: true,
+      role: "EMPRESA",
+      companyId: COMPANY,
+    });
     expect(updateTag).toHaveBeenCalledWith("users");
   });
 });
@@ -91,15 +117,20 @@ describe("updateUserAction", () => {
   });
 
   it("passes the actor's session so a self password change keeps it", async () => {
-    await expect(updateUserAction(ME, idle, validForm())).rejects.toMatchObject({ url: "/usuarios" });
-    expect(repo.updateUser).toHaveBeenCalledWith(ME, expect.objectContaining({ password: "senha segura" }), { actorSessionId: "s-me" });
+    await expect(updateUserAction(ME, idle, validForm())).rejects.toMatchObject({ url: "/", screen: "usuarios" });
+    expect(repo.updateUser).toHaveBeenCalledWith(companyScope, ME, expect.objectContaining({ password: "senha segura" }), { actorSessionId: "s-me" });
   });
 
   it("blank password means keep current; can deactivate someone else", async () => {
     await expect(
       updateUserAction(OTHER, idle, form({ name: "Bia", email: "bia@example.com", password: "", passwordConfirm: "" })),
-    ).rejects.toMatchObject({ url: "/usuarios" });
-    expect(repo.updateUser).toHaveBeenCalledWith(OTHER, { name: "Bia", email: "bia@example.com", password: null, active: false }, expect.anything());
+    ).rejects.toMatchObject({ url: "/", screen: "usuarios" });
+    expect(repo.updateUser).toHaveBeenCalledWith(
+      companyScope,
+      OTHER,
+      { name: "Bia", email: "bia@example.com", password: null, active: false, role: "EMPRESA", companyId: COMPANY },
+      expect.anything(),
+    );
     expect(updateTag).toHaveBeenCalledWith(`user:${OTHER}`);
   });
 
@@ -117,13 +148,60 @@ describe("deleteUserAction", () => {
   });
 
   it("deletes someone else, invalidates and redirects", async () => {
-    await expect(deleteUserAction(OTHER)).rejects.toMatchObject({ url: "/usuarios" });
-    expect(repo.deleteUser).toHaveBeenCalledWith(OTHER);
+    await expect(deleteUserAction(OTHER)).rejects.toMatchObject({ url: "/", screen: "usuarios" });
+    expect(repo.deleteUser).toHaveBeenCalledWith(companyScope, OTHER);
   });
 
   it("maps not-found and malformed ids", async () => {
     expect(await deleteUserAction("nope")).toMatchObject({ ok: false });
     repo.deleteUser.mockRejectedValue(new UserNotFoundError(OTHER));
     expect(await deleteUserAction(OTHER)).toMatchObject({ ok: false, message: expect.stringContaining("não encontrado") });
+  });
+});
+
+describe("profiles (multi-company)", () => {
+  const OTHER_COMPANY = "cothercompany000000000001";
+
+  it("a company user cannot create a global user or a user of another company (form is ignored)", async () => {
+    const data = validForm();
+    data.set("role", "GLOBAL");
+    data.set("companyId", OTHER_COMPANY);
+    await expect(createUserAction(idle, data)).rejects.toMatchObject({ url: "/" });
+    expect(repo.createUser).toHaveBeenCalledWith(expect.objectContaining({ role: "EMPRESA", companyId: COMPANY }));
+  });
+
+  it("a company user cannot promote someone to global on edit", async () => {
+    const data = validForm();
+    data.set("role", "GLOBAL");
+    await updateUserAction(OTHER, idle, data).catch(() => {});
+    expect(repo.updateUser).toHaveBeenCalledWith(companyScope, OTHER, expect.objectContaining({ role: "EMPRESA", companyId: COMPANY }), expect.anything());
+  });
+
+  it("a global user chooses the profile; global users have no company", async () => {
+    auth.requireSession.mockResolvedValue(globalSession);
+    const data = validForm();
+    data.set("role", "GLOBAL");
+    data.set("companyId", OTHER_COMPANY);
+    await createUserAction(idle, data).catch(() => {});
+    expect(repo.createUser).toHaveBeenCalledWith(expect.objectContaining({ role: "GLOBAL", companyId: null }));
+  });
+
+  it("a global user creating a company user must pick the company", async () => {
+    auth.requireSession.mockResolvedValue(globalSession);
+    const data = validForm();
+    data.set("role", "EMPRESA");
+    const result = await createUserAction(idle, data);
+    expect(result).toMatchObject({ ok: false, fieldErrors: { companyId: ["Selecione a empresa do usuário"] } });
+    expect(repo.createUser).not.toHaveBeenCalled();
+  });
+
+  it("nobody can change their own profile (no lock-out)", async () => {
+    auth.requireSession.mockResolvedValue(globalSession);
+    const data = validForm();
+    data.set("role", "EMPRESA");
+    data.set("companyId", OTHER_COMPANY);
+    const result = await updateUserAction(ME, idle, data);
+    expect(result).toMatchObject({ ok: false, fieldErrors: { role: ["Você não pode alterar o próprio perfil ou empresa"] } });
+    expect(repo.updateUser).not.toHaveBeenCalled();
   });
 });

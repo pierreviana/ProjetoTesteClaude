@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import Link from "next/link";
+import { ActionButton } from "@/components/ui/ActionButton";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { IMAGE_SLOTS } from "@/lib/products/images";
 import { PRODUCT_UNITS, PRODUCT_UNIT_LABELS } from "@/lib/products/units";
+import { goToScreenAction } from "../../_actions/navigation";
 import { initialProductFormState, type ProductFormState } from "../form-state";
 import { ImageSlotInput } from "./ImageSlotInput";
 
@@ -48,9 +49,9 @@ export function ProductForm({ action, defaultValues = EMPTY, existingImages = []
       : defaultValues;
 
   return (
-    <form action={formAction} noValidate className="flex max-w-3xl flex-col gap-5">
+    <form action={formAction} noValidate className="flex max-w-3xl flex-col gap-5 rounded-2xl bg-white p-6 ring-1 ring-gray-100 sm:p-8">
       {message ? (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 ring-1 ring-red-100">
           {message}
         </p>
       ) : null}
@@ -118,8 +119,8 @@ export function ProductForm({ action, defaultValues = EMPTY, existingImages = []
       </div>
 
       <div className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-zinc-800">Imagens (opcional)</p>
-        <p className="text-xs text-zinc-500">Até 3 imagens JPEG, PNG ou WebP, com no máximo 2 MB cada.</p>
+        <p className="text-sm font-medium text-gray-700">Imagens (opcional)</p>
+        <p className="text-xs text-gray-500">Até 3 imagens JPEG, PNG ou WebP, com no máximo 2 MB cada.</p>
         <div className="grid gap-4 sm:grid-cols-3">
           {Array.from({ length: IMAGE_SLOTS }, (_, position) => (
             <ImageSlotInput
@@ -136,9 +137,9 @@ export function ProductForm({ action, defaultValues = EMPTY, existingImages = []
         <Button type="submit" disabled={pending}>
           {pending ? "Salvando…" : submitLabel}
         </Button>
-        <Link href="/produtos" className={buttonClassName("secondary")}>
+        <ActionButton action={goToScreenAction.bind(null, "produtos")} className={buttonClassName("secondary")}>
           Cancelar
-        </Link>
+        </ActionButton>
       </div>
     </form>
   );

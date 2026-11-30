@@ -1,23 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-// Optimistic auth check only (Next.js 16 "proxy", formerly middleware): it
-// looks for the session cookie, never the database. It can be bypassed, so the
-// real check lives next to the data (lib/auth/current-user.ts → requireSession)
-// in every Server Action, data read and Route Handler — gotcha #5.
-
-const SESSION_COOKIE = "session"; // keep in sync with lib/auth/session.ts
+// Single URL (agent_docs/architecture.md): the whole app lives at "/". Any
+// other page path — old bookmarks like /clientes or typed URLs — is sent back
+// to "/", which shows the current screen (or the login screen).
+//
+// Authentication is NOT done here: "/" renders the login screen without a
+// valid session, and every Server Action, data read and Route Handler
+// re-checks the session itself (gotcha #5).
 
 export function proxy(request: NextRequest): NextResponse {
-  if (request.cookies.has(SESSION_COOKIE)) return NextResponse.next();
-
-  const loginUrl = new URL("/login", request.url);
-  const target = request.nextUrl.pathname + request.nextUrl.search;
-  if (target !== "/") loginUrl.searchParams.set("next", target);
-  return NextResponse.redirect(loginUrl);
+  if (request.nextUrl.pathname === "/") return NextResponse.next();
+  return NextResponse.redirect(new URL("/", request.url));
 }
 
 export const config = {
-  // Everything except the login page, API routes (they answer 401 themselves)
-  // and static assets.
-  matcher: ["/((?!login|api|_next/static|_next/image|favicon.ico).*)"],
+  // Everything except API routes (they answer 401 themselves) and static assets.
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
 };

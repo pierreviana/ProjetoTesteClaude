@@ -26,6 +26,24 @@ const passwordSchema = z
 
 const CONFIRM_MESSAGE = "As senhas não conferem";
 
+// Profile (business-rules.md → Companies → Users and profiles). The server
+// still decides what an actor may set (company users can only create EMPRESA
+// users of their own company) — see app/usuarios/actions.ts.
+const profileFields = {
+  role: z.enum(["GLOBAL", "EMPRESA"], { error: "Selecione o perfil" }).default("EMPRESA"),
+  companyId: z
+    .string()
+    .optional()
+    .transform((value) => (value ? value : null))
+    .pipe(z.cuid("Selecione a empresa").nullable()),
+};
+
+function checkProfile(data: { role: "GLOBAL" | "EMPRESA"; companyId: string | null }, ctx: z.RefinementCtx): void {
+  if (data.role === "EMPRESA" && !data.companyId) {
+    ctx.addIssue({ code: "custom", path: ["companyId"], message: "Selecione a empresa do usuário" });
+  }
+}
+
 export const createUserSchema = z
   .object({
     name: nameSchema,
@@ -33,12 +51,22 @@ export const createUserSchema = z
     password: passwordSchema,
     passwordConfirm: z.string().optional(),
     active: z.boolean().default(true),
+    ...profileFields,
   })
   .refine((data) => data.password === data.passwordConfirm, {
     path: ["passwordConfirm"],
     error: CONFIRM_MESSAGE,
   })
-  .transform(({ name, email, password, active }) => ({ name, email, password, active }));
+  .superRefine(checkProfile)
+  .transform(({ name, email, password, active, role, companyId }) => ({
+    name,
+    email,
+    password,
+    active,
+    role,
+    // A global user never has a company (DB CHECK).
+    companyId: role === "GLOBAL" ? null : companyId,
+  }));
 
 // On edit an empty password means "keep the current one".
 export const updateUserSchema = z
@@ -48,16 +76,20 @@ export const updateUserSchema = z
     password: z.union([z.literal(""), passwordSchema]).optional(),
     passwordConfirm: z.string().optional(),
     active: z.boolean().default(true),
+    ...profileFields,
   })
   .refine((data) => !data.password || data.password === data.passwordConfirm, {
     path: ["passwordConfirm"],
     error: CONFIRM_MESSAGE,
   })
-  .transform(({ name, email, password, active }) => ({
+  .superRefine(checkProfile)
+  .transform(({ name, email, password, active, role, companyId }) => ({
     name,
     email,
     active,
     password: password ? password : null,
+    role,
+    companyId: role === "GLOBAL" ? null : companyId,
   }));
 
 export const loginSchema = z.object({
@@ -82,6 +114,8 @@ export function userFormToObject(formData: FormData): Record<string, unknown> {
     password: text("password"),
     passwordConfirm: text("passwordConfirm"),
     active: formData.get("active") === "on",
+    role: text("role") || undefined,
+    companyId: text("companyId"),
   };
 }
 

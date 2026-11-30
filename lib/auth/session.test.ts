@@ -6,7 +6,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: { session } }));
 const { createSession, validateSessionToken, hashSessionToken, invalidateUserSessions, SESSION_TTL_MS } =
   await import("./session");
 
-const user = { id: "u1", name: "Ana", email: "ana@example.com", active: true };
+const user = { id: "u1", name: "Ana", email: "ana@example.com", active: true, role: "EMPRESA", companyId: "cco", company: { active: true } };
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -37,7 +37,8 @@ describe("validateSessionToken", () => {
     session.findUnique.mockResolvedValue({ id: hashSessionToken(token), expiresAt: new Date(Date.now() + 60_000), user });
     const result = await validateSessionToken(token);
     expect(session.findUnique.mock.calls[0][0].where).toEqual({ id: hashSessionToken(token) });
-    expect(result?.user).toEqual({ id: "u1", name: "Ana", email: "ana@example.com" });
+    expect(result?.user).toEqual({ id: "u1", name: "Ana", email: "ana@example.com", role: "EMPRESA", companyId: "cco" });
+    expect(result?.activeCompanyId).toBeNull(); // company users always use their own company
   });
 
   it("returns null and deletes the session when expired", async () => {
@@ -64,5 +65,26 @@ describe("invalidateUserSessions", () => {
     expect(session.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1", id: { not: "keep" } } });
     await invalidateUserSessions("u1");
     expect(session.deleteMany).toHaveBeenLastCalledWith({ where: { userId: "u1" } });
+  });
+});
+
+describe("multi-company session rules", () => {
+  const token = "a".repeat(43);
+
+  it("a company user of an inactive company is treated as logged out", async () => {
+    session.findUnique.mockResolvedValue({ id: "h", expiresAt: new Date(Date.now() + 60_000), activeCompanyId: null, user: { ...user, company: { active: false } } });
+    expect(await validateSessionToken(token)).toBeNull();
+    expect(session.deleteMany).toHaveBeenCalled();
+  });
+
+  it("a global user keeps the company chosen for this session", async () => {
+    session.findUnique.mockResolvedValue({
+      id: "h",
+      expiresAt: new Date(Date.now() + 60_000),
+      activeCompanyId: "cchosen",
+      user: { ...user, role: "GLOBAL", companyId: null, company: null },
+    });
+    const result = await validateSessionToken(token);
+    expect(result).toMatchObject({ activeCompanyId: "cchosen", user: { role: "GLOBAL", companyId: null } });
   });
 });

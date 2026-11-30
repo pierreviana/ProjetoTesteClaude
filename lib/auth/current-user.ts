@@ -20,6 +20,6 @@ export const getCurrentSession = cache(async (): Promise<ValidSession | null> =>
 /** Use at the top of every Server Action and protected data read. */
 export async function requireSession(): Promise<ValidSession> {
   const session = await getCurrentSession();
-  if (!session) redirect("/login");
+  if (!session) redirect("/"); // single URL: "/" shows the login screen
   return session;
 }

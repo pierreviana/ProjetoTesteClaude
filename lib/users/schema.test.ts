@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { createUserSchema, loginSchema, toFieldErrors, updateUserSchema, userFormToObject } from "./schema";
 
-const valid = { name: "Ana Souza", email: " Ana@Example.COM ", password: "senha segura", passwordConfirm: "senha segura", active: true };
+const COMPANY = "ccompany00000000000000001";
+const valid = {
+  name: "Ana Souza",
+  email: " Ana@Example.COM ",
+  password: "senha segura",
+  passwordConfirm: "senha segura",
+  active: true,
+  role: "EMPRESA",
+  companyId: COMPANY,
+};
 
 function errors(schema: typeof createUserSchema | typeof updateUserSchema, input: Record<string, unknown>) {
   const result = schema.safeParse(input);
@@ -11,7 +20,14 @@ function errors(schema: typeof createUserSchema | typeof updateUserSchema, input
 
 describe("createUserSchema", () => {
   it("normalizes email and drops the confirmation", () => {
-    expect(createUserSchema.parse(valid)).toEqual({ name: "Ana Souza", email: "ana@example.com", password: "senha segura", active: true });
+    expect(createUserSchema.parse(valid)).toEqual({
+      name: "Ana Souza",
+      email: "ana@example.com",
+      password: "senha segura",
+      active: true,
+      role: "EMPRESA",
+      companyId: COMPANY,
+    });
   });
 
   it("does not trim passwords (spaces are valid characters)", () => {
@@ -56,8 +72,16 @@ describe("userFormToObject", () => {
   it("maps checkbox presence to active", () => {
     const form = new FormData();
     form.set("name", "Ana");
-    expect(userFormToObject(form)).toMatchObject({ name: "Ana", active: false });
+    expect(userFormToObject(form)).toMatchObject({ name: "Ana", active: false, role: undefined });
     form.set("active", "on");
     expect(userFormToObject(form).active).toBe(true);
+  });
+});
+
+describe("profile", () => {
+  it("EMPRESA requires a company; GLOBAL drops any company", () => {
+    expect(errors(createUserSchema, { ...valid, companyId: "" }).companyId).toEqual(["Selecione a empresa do usuário"]);
+    expect(createUserSchema.parse({ ...valid, role: "GLOBAL" }).companyId).toBeNull();
+    expect(errors(createUserSchema, { ...valid, role: "ADMIN" }).role).toBeDefined();
   });
 });

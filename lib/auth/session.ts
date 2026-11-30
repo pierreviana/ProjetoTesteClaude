@@ -9,16 +9,23 @@ import { prisma } from "@/lib/prisma";
 export const SESSION_COOKIE = "session";
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days, fixed
 
+export type UserRole = "GLOBAL" | "EMPRESA";
+
 export interface SessionUser {
   id: string;
   name: string;
   email: string;
+  role: UserRole;
+  /** Company of an EMPRESA user (null for GLOBAL). */
+  companyId: string | null;
 }
 
 export interface ValidSession {
   sessionId: string;
   expiresAt: Date;
   user: SessionUser;
+  /** Company chosen by a GLOBAL user for this session (null until chosen). */
+  activeCompanyId: string | null;
 }
 
 export function generateSessionToken(): string {
@@ -36,7 +43,10 @@ export async function createSession(userId: string): Promise<{ token: string; ex
   return { token, expiresAt };
 }
 
-/** Returns the session if the token exists, is not expired and its user is active. */
+/**
+ * Returns the session if the token exists, is not expired, its user is active
+ * and — for company users — their company is active.
+ */
 export async function validateSessionToken(token: string): Promise<ValidSession | null> {
   // Reject obviously malformed cookies before touching the database.
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
@@ -46,16 +56,26 @@ export async function validateSessionToken(token: string): Promise<ValidSession 
     select: {
       id: true,
       expiresAt: true,
-      user: { select: { id: true, name: true, email: true, active: true } },
+      activeCompanyId: true,
+      user: {
+        select: { id: true, name: true, email: true, active: true, role: true, companyId: true, company: { select: { active: true } } },
+      },
     },
   });
   if (!session) return null;
-  if (session.expiresAt.getTime() <= Date.now() || !session.user.active) {
+  const companyBlocked = session.user.role === "EMPRESA" && !session.user.company?.active;
+  if (session.expiresAt.getTime() <= Date.now() || !session.user.active || companyBlocked) {
     await prisma.session.deleteMany({ where: { id: sessionId } });
     return null;
   }
-  const { id, name, email } = session.user;
-  return { sessionId: session.id, expiresAt: session.expiresAt, user: { id, name, email } };
+  const { id, name, email, role, companyId } = session.user;
+  return {
+    sessionId: session.id,
+    expiresAt: session.expiresAt,
+    user: { id, name, email, role, companyId },
+    // Only meaningful for GLOBAL users; company users always use their own company.
+    activeCompanyId: role === "GLOBAL" ? session.activeCompanyId : null,
+  };
 }
 
 export async function invalidateSession(sessionId: string): Promise<void> {
@@ -67,4 +87,9 @@ export async function invalidateUserSessions(userId: string, exceptSessionId?: s
   await prisma.session.deleteMany({
     where: { userId, ...(exceptSessionId ? { id: { not: exceptSessionId } } : {}) },
   });
+}
+
+/** GLOBAL users only (checked by the caller): which company this session works on. */
+export async function setSessionActiveCompany(sessionId: string, companyId: string | null): Promise<void> {
+  await prisma.session.update({ where: { id: sessionId }, data: { activeCompanyId: companyId }, select: { id: true } });
 }

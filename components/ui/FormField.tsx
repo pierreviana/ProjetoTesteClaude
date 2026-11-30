@@ -15,12 +15,12 @@ export interface FormFieldProps {
 export function FormField({ id, label, errors, hint, children }: FormFieldProps) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-zinc-800">
+      <label htmlFor={id} className="font-display text-sm font-medium text-ink">
         {label}
       </label>
       {children}
       {hint && !errors?.length ? (
-        <p id={`${id}-hint`} className="text-xs text-zinc-500">
+        <p id={`${id}-hint`} className="text-xs text-gray-500">
           {hint}
         </p>
       ) : null}

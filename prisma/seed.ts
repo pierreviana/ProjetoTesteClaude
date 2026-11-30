@@ -1,6 +1,7 @@
-// Development seed: 10 fictitious customers, 10 products (no images) and the
-// dev admin user (SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD from .env) for the
-// local database.
+// Development seed: the "Empresa Padrão" company, 10 fictitious customers and
+// 10 products (no images) in it, the dev admin user as GLOBAL administrator
+// (SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD from .env) and the extra global
+// administrators listed in SEED_GLOBAL_EMAILS.
 // Run with `npm run db:seed` (prisma db seed, configured in prisma.config.ts).
 //
 // - Data goes through the same Zod schema as the app, so it obeys the business
@@ -45,23 +46,42 @@ const products = [
   { id: "cseedprod0010", name: "Caneta esferográfica azul", description: "", price: "2,50", unit: "UN" },
 ];
 
+// Same fixed id as the multi_company migration ("Empresa Padrão").
+const DEFAULT_COMPANY_ID = "cdefaultcompany0000000001";
+
 async function main(): Promise<void> {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is not set");
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
   try {
+    await prisma.company.upsert({
+      where: { id: DEFAULT_COMPANY_ID },
+      create: {
+        id: DEFAULT_COMPANY_ID,
+        cnpj: "11222333000181",
+        legalName: "Empresa Padrão",
+        tradeName: "Empresa Padrão",
+        cep: "00000000",
+        street: "A definir",
+        number: "S/N",
+        district: "A definir",
+        city: "A definir",
+        state: "SP",
+      },
+      update: {},
+    });
     for (const raw of customers) {
       const data = createCustomerSchema.parse(raw);
       await prisma.customer.upsert({
-        where: { email: data.email },
-        create: data,
+        where: { companyId_email: { companyId: DEFAULT_COMPANY_ID, email: data.email } },
+        create: { ...data, companyId: DEFAULT_COMPANY_ID },
         update: data,
       });
     }
     for (const { id, ...raw } of products) {
       const data = createProductSchema.parse(raw);
-      await prisma.product.upsert({ where: { id }, create: { id, ...data }, update: data });
+      await prisma.product.upsert({ where: { id }, create: { id, ...data, companyId: DEFAULT_COMPANY_ID }, update: data });
     }
 
     // Dev admin: .env is the source of truth, so re-running resets its password.
@@ -74,16 +94,29 @@ async function main(): Promise<void> {
         password: adminPassword,
         passwordConfirm: adminPassword,
         active: true,
+        role: "GLOBAL",
       });
       const passwordHash = await hashPassword(admin.password);
       await prisma.user.upsert({
         where: { email: admin.email },
-        create: { name: admin.name, email: admin.email, active: true, passwordHash },
-        update: { active: true, passwordHash },
+        // The seed admin is a GLOBAL administrator (no company).
+        create: { name: admin.name, email: admin.email, active: true, passwordHash, role: "GLOBAL", companyId: null },
+        update: { active: true, passwordHash, role: "GLOBAL", companyId: null },
       });
       console.log(`Seed ok: admin user ${admin.email} (password from SEED_ADMIN_PASSWORD).`);
     } else {
       console.log("Seed: SEED_ADMIN_EMAIL/SEED_ADMIN_PASSWORD not set — admin user skipped.");
+    }
+
+    // Existing users promoted to GLOBAL administrators (comma-separated e-mails in
+    // .env, so no personal e-mail is committed). Users not found are reported.
+    const globalEmails = (process.env.SEED_GLOBAL_EMAILS ?? "")
+      .split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean);
+    for (const email of globalEmails) {
+      const { count } = await prisma.user.updateMany({ where: { email }, data: { role: "GLOBAL", companyId: null } });
+      console.log(count ? `Seed ok: ${email} is a global administrator.` : `Seed: ${email} not found — not promoted.`);
     }
 
     const [customerTotal, productTotal] = await Promise.all([prisma.customer.count(), prisma.product.count()]);

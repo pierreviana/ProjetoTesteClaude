@@ -4,6 +4,9 @@ const getProductImage = vi.hoisted(() => vi.fn());
 const getCurrentSession = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/products/repository", () => ({ getProductImage }));
 vi.mock("@/lib/auth/current-user", () => ({ getCurrentSession }));
+const getActiveCompany = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth/company", () => ({ getActiveCompany }));
+const CO = "ccompany00000000000000001";
 
 const { GET } = await import("./route");
 
@@ -13,6 +16,7 @@ const call = (imageId: string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   getCurrentSession.mockResolvedValue({ sessionId: "s", user: { id: "u" } });
+  getActiveCompany.mockResolvedValue({ id: CO, name: "Empresa" });
 });
 
 describe("GET /api/product-images/[imageId]", () => {
@@ -21,6 +25,19 @@ describe("GET /api/product-images/[imageId]", () => {
     const response = await call("cmigx1q2w0000abcd1234efgh");
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: "Authentication required" });
+    expect(getProductImage).not.toHaveBeenCalled();
+  });
+
+  it("only serves images of the active company's products", async () => {
+    getProductImage.mockResolvedValue(null); // image of another company
+    const response = await call("cmigx1q2w0000abcd1234efgh");
+    expect(getProductImage).toHaveBeenCalledWith(CO, "cmigx1q2w0000abcd1234efgh");
+    expect(response.status).toBe(404);
+  });
+
+  it("returns 404 when a global user has not chosen a company", async () => {
+    getActiveCompany.mockResolvedValue(null);
+    expect((await call("cmigx1q2w0000abcd1234efgh")).status).toBe(404);
     expect(getProductImage).not.toHaveBeenCalled();
   });
 

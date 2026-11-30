@@ -13,7 +13,7 @@ export function ProductThumbnail({ imageId, alt, size = 48 }: ProductThumbnailPr
   if (!imageId) {
     return (
       <div
-        className="flex items-center justify-center rounded-md bg-zinc-100 text-[10px] text-zinc-400"
+        className="flex items-center justify-center rounded-lg bg-gray-100 text-xs text-gray-400"
         style={{ width: size, height: size }}
         aria-hidden="true"
       >
@@ -28,7 +28,7 @@ export function ProductThumbnail({ imageId, alt, size = 48 }: ProductThumbnailPr
       width={size}
       height={size}
       unoptimized
-      className="rounded-md object-cover"
+      className="rounded-lg object-cover"
       style={{ width: size, height: size }}
     />
   );

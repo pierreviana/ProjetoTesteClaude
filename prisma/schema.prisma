@@ -15,15 +15,20 @@ model Customer {
   id        String   @id @default(cuid())
   name      String   @db.VarChar(120)
   // Stored lowercase (normalized in the Zod schema); uniqueness enforced here.
-  email     String   @unique
+  // Unique per company (see @@unique below).
+  email     String
   // Digits only, 10–11 chars; null when not provided.
   phone     String?  @db.VarChar(11)
   active    Boolean  @default(true)
+  sales     Sale[]
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   // Listing is ordered by createdAt desc.
-  @@index([createdAt(sort: Desc)])
+  @@unique([companyId, email])
+  @@index([companyId, createdAt(sort: Desc)])
   @@map("customers")
 }
 
@@ -51,11 +56,14 @@ model Product {
   price       Decimal        @db.Decimal(12, 2)
   unit        ProductUnit
   images      ProductImage[]
+  saleItems   SaleItem[]
+  companyId   String
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Restrict)
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
   // Listing is ordered by createdAt desc.
-  @@index([createdAt(sort: Desc)])
+  @@index([companyId, createdAt(sort: Desc)])
   @@map("products")
 }
 
@@ -79,17 +87,23 @@ model ProductImage {
 // System users (login). Rules: agent_docs/business-rules.md → User;
 // security: agent_docs/security.md → Authentication.
 model User {
-  id           String    @id @default(cuid())
-  name         String    @db.VarChar(120)
+  id              String    @id @default(cuid())
+  name            String    @db.VarChar(120)
   // Login identifier, stored lowercase.
-  email        String    @unique
+  email           String    @unique
   // scrypt$N$r$p$salt$hash — never the plaintext password.
-  passwordHash String    @db.VarChar(255)
-  active       Boolean   @default(true)
-  lastLoginAt  DateTime?
-  sessions     Session[]
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  passwordHash    String    @db.VarChar(255)
+  active          Boolean   @default(true)
+  lastLoginAt     DateTime?
+  sessions        Session[]
+  salesAsSeller   Sale[]    @relation("SaleSeller")
+  salesAsOperator Sale[]    @relation("SaleOperator")
+  // GLOBAL: no company (sees all). EMPRESA: exactly one company (DB CHECK).
+  role            UserRole  @default(EMPRESA)
+  companyId       String?
+  company         Company?  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@index([createdAt(sort: Desc)])
   @@map("users")
@@ -98,12 +112,117 @@ model User {
 // Database-backed sessions. `id` is the SHA-256 (hex) of the random token kept
 // in the cookie, so a leaked table cannot be replayed as cookies.
 model Session {
-  id        String   @id @db.VarChar(64)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  id              String   @id @db.VarChar(64)
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Company chosen by a GLOBAL user for this session (server-side only).
+  activeCompanyId String?
+  activeCompany   Company? @relation(fields: [activeCompanyId], references: [id], onDelete: SetNull)
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
 
   @@index([userId])
   @@map("sessions")
+}
+
+// Login throttling (agent_docs/security.md): failures per key (SHA-256 of
+// "email:<email>" or "ip:<ip>"), shared by all server instances.
+model LoginThrottle {
+  key         String    @id @db.VarChar(64)
+  failures    Int       @default(0)
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@map("login_throttles")
+}
+
+// Sales (PDV). Rules: agent_docs/business-rules.md → Sales.
+enum SaleStatus {
+  ABERTA
+  FINALIZADA
+  CANCELADA
+}
+
+model Sale {
+  id           String     @id @default(cuid())
+  // Human-friendly sequential number ("Venda 000123").
+  number       Int        @unique @default(autoincrement())
+  status       SaleStatus @default(ABERTA)
+  // Optional: empty = "Consumidor final". Name is a snapshot (customer may be deleted).
+  customerId   String?
+  customer     Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerName String?    @db.VarChar(120)
+  // Users with sales cannot be deleted (Restrict) — deactivate them instead.
+  sellerId     String
+  seller       User       @relation("SaleSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  operatorId   String
+  operator     User       @relation("SaleOperator", fields: [operatorId], references: [id], onDelete: Restrict)
+  // Optional "CPF na nota": 11 digits, check-digit validated; masked outside the open sale.
+  cpf          String?    @db.VarChar(11)
+  companyId    String
+  company      Company    @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  total        Decimal    @default(0) @db.Decimal(12, 2)
+  items        SaleItem[]
+  finishedAt   DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([operatorId, status])
+  @@index([companyId, finishedAt(sort: Desc)])
+  @@map("sales")
+}
+
+model SaleItem {
+  id              String      @id @default(cuid())
+  saleId          String
+  sale            Sale        @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  // Position in the sale (001, 002...).
+  seq             Int
+  // Snapshot of the product at the moment it was added.
+  productId       String?
+  product         Product?    @relation(fields: [productId], references: [id], onDelete: SetNull)
+  productName     String      @db.VarChar(120)
+  unit            ProductUnit
+  quantity        Decimal     @db.Decimal(12, 3)
+  unitPrice       Decimal     @db.Decimal(12, 2)
+  discountPercent Decimal?    @db.Decimal(5, 2)
+  discountAmount  Decimal     @default(0) @db.Decimal(12, 2)
+  total           Decimal     @db.Decimal(12, 2)
+  createdAt       DateTime    @default(now())
+
+  @@unique([saleId, seq])
+  @@map("sale_items")
+}
+
+// Multi-company. Rules: agent_docs/business-rules.md → Companies;
+// isolation: agent_docs/security.md → Multi-company isolation.
+enum UserRole {
+  GLOBAL
+  EMPRESA
+}
+
+model Company {
+  id         String     @id @default(cuid())
+  // 14 digits, check-digit validated, unique.
+  cnpj       String     @unique @db.VarChar(14)
+  legalName  String     @db.VarChar(150)
+  tradeName  String?    @db.VarChar(120)
+  cep        String     @db.VarChar(8)
+  street     String     @db.VarChar(150)
+  number     String     @db.VarChar(20)
+  complement String?    @db.VarChar(100)
+  district   String     @db.VarChar(100)
+  city       String     @db.VarChar(100)
+  state      String     @db.VarChar(2)
+  active     Boolean    @default(true)
+  users      User[]
+  customers  Customer[]
+  products   Product[]
+  sales      Sale[]
+  sessions   Session[]
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@index([createdAt(sort: Desc)])
+  @@map("companies")
 }

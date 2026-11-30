@@ -1,61 +1,58 @@
-import Link from "next/link";
+import { Chip } from "@/components/ui/Chip";
+import { DataTable } from "@/components/ui/DataTable";
+import type { SortState } from "@/lib/sorting";
+import { NavButton } from "@/components/ui/NavButton";
 import type { UserSummary } from "@/lib/users/repository";
 import { formatLastLogin } from "@/lib/users/format";
+import { goToScreenAction } from "../../_actions/navigation";
 import { DeleteUserButton } from "./DeleteUserButton";
 
 export interface UserTableProps {
   users: UserSummary[];
   /** Logged-in user: cannot delete themselves (business rule). */
   currentUserId: string;
+  /** Current sort and the bound Server Action that changes it (server-side, paginated). */
+  sort?: SortState;
+  sortAction?: (field: string) => Promise<void>;
 }
 
-export function UserTable({ users, currentUserId }: UserTableProps) {
+export function UserTable({ users, currentUserId, sort, sortAction }: UserTableProps) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
-      <table className="min-w-full divide-y divide-zinc-200 text-sm">
-        <thead className="bg-zinc-50 text-left text-xs font-semibold uppercase tracking-wide text-zinc-600">
-          <tr>
-            <th scope="col" className="px-4 py-3">Nome</th>
-            <th scope="col" className="px-4 py-3">E-mail</th>
-            <th scope="col" className="px-4 py-3">Status</th>
-            <th scope="col" className="px-4 py-3">Último acesso</th>
-            <th scope="col" className="px-4 py-3 text-right">Ações</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-zinc-100">
-          {users.map((user) => {
-            const isMe = user.id === currentUserId;
-            return (
-              <tr key={user.id} className="hover:bg-zinc-50">
-                <td className="px-4 py-3 font-medium text-zinc-900">
-                  {user.name}
-                  {isMe ? <span className="ml-2 text-xs font-normal text-zinc-500">(você)</span> : null}
-                </td>
-                <td className="px-4 py-3 text-zinc-700">{user.email}</td>
-                <td className="px-4 py-3">
-                  {user.active ? (
-                    <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Ativo</span>
-                  ) : (
-                    <span className="rounded-full bg-zinc-200 px-2 py-0.5 text-xs font-medium text-zinc-700">Inativo</span>
-                  )}
-                </td>
-                <td className="whitespace-nowrap px-4 py-3 text-zinc-700">{formatLastLogin(user.lastLoginAt)}</td>
-                <td className="px-4 py-3">
-                  <div className="flex items-start justify-end gap-4">
-                    <Link
-                      href={`/usuarios/${user.id}/editar`}
-                      className="text-sm font-medium text-zinc-900 underline-offset-2 hover:underline"
-                    >
-                      Editar
-                    </Link>
-                    {isMe ? null : <DeleteUserButton id={user.id} name={user.name} />}
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      tableId="usuarios"
+      sort={sort}
+      sortAction={sortAction}
+      caption="Usuários"
+      columns={[
+        { header: "Nome", sortKey: "nome" },
+        { header: "E-mail", hideOnMobile: true, sortKey: "email" },
+        { header: "Perfil", hideOnMobile: true, sortKey: "perfil" },
+        { header: "Status", sortKey: "status" },
+        { header: "Último acesso", hideOnMobile: true, sortKey: "acesso" },
+        { header: "Ações", align: "right" },
+      ]}
+      rows={users.map((user) => {
+        const isMe = user.id === currentUserId;
+        return {
+          key: user.id,
+          cells: [
+            <span key="name" className="font-display font-medium text-ink">
+              {user.name}
+              {isMe ? <span className="ml-2 text-xs font-normal text-gray-400">(você)</span> : null}
+            </span>,
+            user.email,
+            user.role === "GLOBAL" ? <Chip key="role" tone="brand">Global</Chip> : (user.companyName ?? "—"),
+            user.active ? <Chip key="status" tone="success">Ativo</Chip> : <Chip key="status">Inativo</Chip>,
+            <span key="last" className="whitespace-nowrap">{formatLastLogin(user.lastLoginAt)}</span>,
+            <div key="actions" className="flex items-center justify-end gap-4">
+              <NavButton action={goToScreenAction.bind(null, "usuarios-editar", user.id)} className="font-display text-sm text-brand hover:underline">
+              Editar
+            </NavButton>
+              {isMe ? null : <DeleteUserButton id={user.id} name={user.name} />}
+            </div>,
+          ],
+        };
+      })}
+    />
   );
 }

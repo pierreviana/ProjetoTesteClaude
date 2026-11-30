@@ -19,8 +19,25 @@ class RedirectSignal extends Error {
 
 vi.mock("@/lib/customers/repository", () => repo);
 const requireSession = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/auth/current-user", () => ({ requireSession }));
+// Multi-company: actions get the session + server-resolved active company.
+const COMPANY = "ccompanyactive00000000001";
+vi.mock("@/lib/auth/company", () => ({
+  requireCompanyContext: async () => ({ session: await requireSession(), company: { id: COMPANY, name: "Empresa" } }),
+  isGlobal: (session: { user: { role?: string } }) => session.user.role === "GLOBAL",
+  userScopeFor: (context: { session: { user: { role?: string } }; company: { id: string } }) => ({
+    kind: context.session.user.role === "GLOBAL" ? "global" : "company",
+    companyId: context.company.id,
+  }),
+}));
 vi.mock("next/cache", () => ({ updateTag }));
+// Single URL: actions finish with navigate() (nav-state cookie + redirect to "/").
+vi.mock("@/lib/navigation/server", () => ({
+  navigate: (update: (state: { screen: string; lists: object }) => { screen: string }) => {
+    const next = update({ screen: "home", lists: {} });
+    throw Object.assign(new Error("navigate"), { url: "/", screen: next.screen });
+  },
+}));
+
 vi.mock("next/navigation", () => ({
   // Real redirect() throws to interrupt the action; emulate that control flow.
   redirect: (url: string) => {
@@ -51,11 +68,11 @@ beforeEach(() => {
 });
 
 describe("authentication", () => {
-  it("redirects to /login without a session before validating or writing", async () => {
+  it("redirects to / (login screen) without a session before validating or writing", async () => {
     requireSession.mockImplementation(() => {
-      throw new RedirectSignal("/login");
+      throw new RedirectSignal("/");
     });
-    await expect(createCustomerAction(idle, validForm())).rejects.toMatchObject({ url: "/login" });
+    await expect(createCustomerAction(idle, validForm())).rejects.toMatchObject({ url: "/" });
     expect(Object.values(repo).some((fn) => fn.mock.calls.length > 0)).toBe(false);
   });
 });
@@ -90,10 +107,8 @@ describe("createCustomerAction", () => {
 
   it("saves normalized data, invalidates the list cache and redirects", async () => {
     repo.createCustomer.mockResolvedValue({});
-    await expect(createCustomerAction(idle, validForm())).rejects.toMatchObject({
-      url: "/clientes",
-    });
-    expect(repo.createCustomer).toHaveBeenCalledWith({
+    await expect(createCustomerAction(idle, validForm())).rejects.toMatchObject({ url: "/", screen: "clientes" });
+    expect(repo.createCustomer).toHaveBeenCalledWith(COMPANY, {
       name: "Maria Silva",
       email: "maria@example.com",
       phone: "11987654321",
@@ -139,10 +154,9 @@ describe("updateCustomerAction", () => {
     repo.updateCustomer.mockResolvedValue({});
     const data = validForm();
     data.delete("active");
-    await expect(updateCustomerAction(VALID_ID, idle, data)).rejects.toMatchObject({
-      url: "/clientes",
-    });
+    await expect(updateCustomerAction(VALID_ID, idle, data)).rejects.toMatchObject({ url: "/", screen: "clientes" });
     expect(repo.updateCustomer).toHaveBeenCalledWith(
+      COMPANY,
       VALID_ID,
       expect.objectContaining({ active: false }),
     );
@@ -178,8 +192,8 @@ describe("deleteCustomerAction", () => {
 
   it("deletes, invalidates list + detail and redirects", async () => {
     repo.deleteCustomer.mockResolvedValue(undefined);
-    await expect(deleteCustomerAction(VALID_ID)).rejects.toMatchObject({ url: "/clientes" });
-    expect(repo.deleteCustomer).toHaveBeenCalledWith(VALID_ID);
+    await expect(deleteCustomerAction(VALID_ID)).rejects.toMatchObject({ url: "/", screen: "clientes" });
+    expect(repo.deleteCustomer).toHaveBeenCalledWith(COMPANY, VALID_ID);
     expect(updateTag).toHaveBeenCalledWith("customers");
     expect(updateTag).toHaveBeenCalledWith(`customer:${VALID_ID}`);
   });

@@ -37,9 +37,42 @@ grows.
   fixes (cache poisoning, middleware bypass, image optimization API DoS)
   ship via patch release, not just majors.
 
-No payments or multi-tenancy. Customer records hold only basic
-registration fields. If fields like CPF, documents or payment data are
+No payments. **Multi-company since 2026-11-30 — see below.** Customer
+records hold only basic registration fields. If fields like documents or payment data are
 ever added, stop and define rules here before implementing.
+
+## Multi-company isolation (added 2026-11-30)
+
+The main risk is one company seeing another company's data (IDOR / cache
+mix-ups). Rules:
+
+- **Active company is resolved on the server only** (`lib/auth/company.ts`):
+  company user → `users.companyId`; global user → `sessions.activeCompanyId`
+  (chosen after login, stored in the database session, not in a cookie the
+  client controls). No action, route or read accepts a company id from the
+  browser except the global user's "choose company" action, which checks the
+  role first.
+- **Every repository function takes `companyId` and puts it in the WHERE** —
+  including get/update/delete by id (`updateMany`/`deleteMany` with
+  `{ id, companyId }`), so an id from another company behaves as "not found".
+- **Cached reads take `companyId` as an argument** (part of the cache key):
+  two companies never share a cache entry. Session/role reads are never cached.
+- Product images and PDF reports check the image's/list's company against the
+  active company.
+- Company users cannot see, create, edit or promote global users; only global
+  users manage companies. Role/company changes are validated on the server
+  (hidden form fields are not trusted).
+- A company user of an inactive company is treated as logged out (session
+  check), and cannot log in.
+- CNPJ is company (public) data, not personal data: shown formatted in full.
+
+## CPF (added 2026-11-30, rules agreed with the developer)
+
+- CPF exists **only on sales** (`sales.cpf`, optional), never on customers.
+- Server-side validation of the check digits; stored as 11 digits only.
+- **Masked everywhere except the open sale being edited** (`***.456.789-**`):
+  never in logs, error messages, PDFs or list screens in full.
+- No search/filter by CPF (it is not an identifier in this system).
 
 ## Authentication (added 2026-11-27)
 
@@ -61,19 +94,29 @@ revisit before any real deployment.
   not yield usable sessions. Fixed 7-day expiry; logout, user deletion,
   deactivation and password change revoke sessions server-side.
 - **Cookie:** `httpOnly`, `sameSite=lax`, `secure` in production, `path=/`.
-- **Layers:** `proxy.ts` only does an optimistic cookie-presence redirect
-  (it can be bypassed — gotcha #5); the real check (`requireUser()` in
-  `lib/auth`) runs next to the data: in every Server Action, in every
-  component that reads data, and in the image Route Handler.
+- **Layers:** the single page (`/`) shows the login screen without a valid
+  session; the real check (`requireSession()` / `getCurrentSession()` in
+  `lib/auth`) runs next to the data: in every Server Action (navigation
+  included), in every component that reads data, and in every Route Handler.
+  `proxy.ts` no longer does auth — it only funnels every page path to `/`.
 - **Caching:** session/user lookups are never put in `"use cache"`
   (cross-user leak — gotcha #3); they are memoized per request with React
   `cache()`. Customer/product/user lists stay in `"use cache"` because every
   authenticated user is allowed to see all of them (no per-user scoping); the
   auth check runs *before* reading the cached data.
-- **Open redirect:** the post-login `next` parameter must be a same-site
-  path (starts with `/`, not `//` or `/\`).
-- **Known gap — no login rate limiting / lockout yet** (needs shared storage
-  on serverless, e.g. Redis). Required before any public deployment.
+- **No open redirect:** with the single URL, login always lands on `/` (home
+  screen); there is no client-supplied redirect target anymore.
+- **Navigation cookie (`nav`):** httpOnly, not secret, but treated as untrusted
+  input — decoded with Zod, invalid values fall back to defaults, and record
+  ids in it only select *which* record to show (auth still applies).
+- **Login throttling (added 2026-11-30):** 3 failed attempts lock new
+  attempts for 10 s, counted per e-mail and per client IP in Postgres
+  (`login_throttles`, shared across serverless instances). Keys are stored as
+  SHA-256 hashes (no raw e-mails/IPs in that table). The IP comes from
+  `x-forwarded-for` (first hop) — trustworthy only behind a proxy that sets it
+  (Vercel does); a direct client can spoof it, which the per-e-mail key covers.
+  10 s is a UX speed bump, not strong brute-force protection: revisit (longer,
+  progressive lockout) before any public deployment.
 
 ## Agent Operating Notes — Next.js 2026
 

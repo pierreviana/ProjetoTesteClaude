@@ -7,7 +7,7 @@ export type UserFormState =
       ok: false;
       fieldErrors?: Record<string, string[]>;
       message?: string;
-      values?: { name: string; email: string; active: string };
+      values?: { name: string; email: string; active: string; role: string; companyId: string };
     };
 
 export const initialUserFormState: UserFormState = { ok: true };

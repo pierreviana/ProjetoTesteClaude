@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getActiveCompany } from "@/lib/auth/company";
 import { getCurrentSession } from "@/lib/auth/current-user";
 import { getProductImage } from "@/lib/products/repository";
 
@@ -18,8 +19,14 @@ export async function GET(
   context: RouteContext<"/api/product-images/[imageId]">,
 ): Promise<Response> {
   // Auth is re-checked here: proxy.ts is only an optimistic cookie check.
-  if (!(await getCurrentSession())) {
+  const session = await getCurrentSession();
+  if (!session) {
     return Response.json({ error: "Authentication required" }, { status: 401 });
+  }
+  // Only images of the active company's products (another company's image = 404).
+  const company = await getActiveCompany(session);
+  if (!company) {
+    return Response.json({ error: "Image not found" }, { status: 404 });
   }
 
   const parsed = paramsSchema.safeParse(await context.params);
@@ -27,7 +34,7 @@ export async function GET(
     return Response.json({ error: "Invalid image id" }, { status: 400 });
   }
 
-  const image = await getProductImage(parsed.data.imageId);
+  const image = await getProductImage(company.id, parsed.data.imageId);
   if (!image) {
     return Response.json({ error: "Image not found" }, { status: 404 });
   }

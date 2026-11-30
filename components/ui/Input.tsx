@@ -1,18 +1,12 @@
-import type { InputHTMLAttributes } from "react";
+import type { InputHTMLAttributes, Ref } from "react";
+import { fieldClassName } from "./fieldClassName";
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   invalid?: boolean;
+  /** React 19: ref is a regular prop (e.g. to move focus). */
+  ref?: Ref<HTMLInputElement>;
 }
 
 export function Input({ invalid = false, className = "", ...props }: InputProps) {
-  const border = invalid
-    ? "border-red-500 focus:outline-red-500"
-    : "border-zinc-300 focus:outline-zinc-900";
-  return (
-    <input
-      aria-invalid={invalid || undefined}
-      className={`block w-full rounded-md border bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:outline-2 focus:outline-offset-1 ${border} ${className}`.trim()}
-      {...props}
-    />
-  );
+  return <input aria-invalid={invalid || undefined} className={fieldClassName(invalid, className)} {...props} />;
 }

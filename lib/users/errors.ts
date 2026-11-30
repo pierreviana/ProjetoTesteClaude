@@ -13,3 +13,17 @@ export class UserNotFoundError extends Error {
     this.name = "UserNotFoundError";
   }
 }
+
+export class UserHasSalesError extends Error {
+  constructor() {
+    super("Este usuário tem vendas registradas e não pode ser excluído. Desative-o.");
+    this.name = "UserHasSalesError";
+  }
+}
+
+export class CompanyNotFoundForUserError extends Error {
+  constructor() {
+    super("Empresa não encontrada. Selecione outra empresa.");
+    this.name = "CompanyNotFoundForUserError";
+  }
+}

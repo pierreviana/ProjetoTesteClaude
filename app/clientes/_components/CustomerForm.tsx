@@ -1,10 +1,11 @@
 "use client";
 
 import { useActionState } from "react";
-import Link from "next/link";
+import { ActionButton } from "@/components/ui/ActionButton";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
+import { goToScreenAction } from "../../_actions/navigation";
 import { initialCustomerFormState, type CustomerFormState } from "../form-state";
 
 // Client Component: needs useActionState for pending state and server errors.
@@ -46,9 +47,9 @@ export function CustomerForm({ action, defaultValues = EMPTY, submitLabel }: Cus
       : defaultValues;
 
   return (
-    <form action={formAction} noValidate className="flex max-w-xl flex-col gap-5">
+    <form action={formAction} noValidate className="flex max-w-xl flex-col gap-5 rounded-2xl bg-white p-6 ring-1 ring-gray-100 sm:p-8">
       {message ? (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 ring-1 ring-red-100">
           {message}
         </p>
       ) : null}
@@ -98,12 +99,12 @@ export function CustomerForm({ action, defaultValues = EMPTY, submitLabel }: Cus
         />
       </FormField>
 
-      <label className="flex items-center gap-2 text-sm text-zinc-800">
+      <label className="flex items-center gap-2 text-sm text-gray-700">
         <input
           type="checkbox"
           name="active"
           defaultChecked={values.active}
-          className="size-4 rounded border-zinc-300 accent-zinc-900"
+          className="size-4 rounded border-gray-200 accent-[#fa641e]"
         />
         Cliente ativo
       </label>
@@ -112,9 +113,9 @@ export function CustomerForm({ action, defaultValues = EMPTY, submitLabel }: Cus
         <Button type="submit" disabled={pending}>
           {pending ? "Salvando…" : submitLabel}
         </Button>
-        <Link href="/clientes" className={buttonClassName("secondary")}>
+        <ActionButton action={goToScreenAction.bind(null, "clientes")} className={buttonClassName("secondary")}>
           Cancelar
-        </Link>
+        </ActionButton>
       </div>
     </form>
   );

@@ -1,53 +1,51 @@
-import Link from "next/link";
+import { DataTable } from "@/components/ui/DataTable";
+import type { SortState } from "@/lib/sorting";
+import { NavButton } from "@/components/ui/NavButton";
 import type { ProductListItem } from "@/lib/products/repository";
 import { formatPrice } from "@/lib/products/price";
 import { PRODUCT_UNIT_SHORT } from "@/lib/products/units";
+import { goToScreenAction } from "../../_actions/navigation";
 import { DeleteProductButton } from "./DeleteProductButton";
 import { ProductThumbnail } from "./ProductThumbnail";
 
 export interface ProductTableProps {
   products: ProductListItem[];
+  /** Current sort and the bound Server Action that changes it (server-side, paginated). */
+  sort?: SortState;
+  sortAction?: (field: string) => Promise<void>;
 }
 
-export function ProductTable({ products }: ProductTableProps) {
+export function ProductTable({ products, sort, sortAction }: ProductTableProps) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white">
-      <table className="min-w-full divide-y divide-zinc-200 text-sm">
-        <thead className="bg-zinc-50 text-left text-xs font-semibold uppercase tracking-wide text-zinc-600">
-          <tr>
-            <th scope="col" className="px-4 py-3"><span className="sr-only">Imagem</span></th>
-            <th scope="col" className="px-4 py-3">Nome</th>
-            <th scope="col" className="px-4 py-3 text-right">Valor</th>
-            <th scope="col" className="px-4 py-3">Unidade</th>
-            <th scope="col" className="px-4 py-3 text-right">Ações</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-zinc-100">
-          {products.map((product) => (
-            <tr key={product.id} className="hover:bg-zinc-50">
-              <td className="px-4 py-2">
-                <ProductThumbnail imageId={product.coverImageId} alt={product.name} />
-              </td>
-              <td className="px-4 py-3 font-medium text-zinc-900">{product.name}</td>
-              <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-zinc-700">
-                {formatPrice(product.price)}
-              </td>
-              <td className="px-4 py-3 text-zinc-700">{PRODUCT_UNIT_SHORT[product.unit]}</td>
-              <td className="px-4 py-3">
-                <div className="flex items-start justify-end gap-4">
-                  <Link
-                    href={`/produtos/${product.id}/editar`}
-                    className="text-sm font-medium text-zinc-900 underline-offset-2 hover:underline"
-                  >
-                    Editar
-                  </Link>
-                  <DeleteProductButton id={product.id} name={product.name} />
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      tableId="produtos"
+      sort={sort}
+      sortAction={sortAction}
+      caption="Produtos"
+      columns={[
+        { header: "Imagem", srOnly: true },
+        { header: "Nome", sortKey: "nome" },
+        { header: "Descrição", hideOnMobile: true, sortKey: "descricao" },
+        { header: "Unidade", hideOnMobile: true, sortKey: "unidade" },
+        { header: "Valor", align: "right", sortKey: "valor" },
+        { header: "Ações", align: "right" },
+      ]}
+      rows={products.map((product) => ({
+        key: product.id,
+        cells: [
+          <ProductThumbnail key="img" imageId={product.coverImageId} alt={product.name} size={40} />,
+          <span key="name" className="font-display font-medium text-ink">{product.name}</span>,
+          <span key="desc" className="line-clamp-1 max-w-xs">{product.description ?? "—"}</span>,
+          PRODUCT_UNIT_SHORT[product.unit],
+          <span key="price" className="whitespace-nowrap font-display font-medium tabular-nums text-ink">{formatPrice(product.price)}</span>,
+          <div key="actions" className="flex items-center justify-end gap-4">
+            <NavButton action={goToScreenAction.bind(null, "produtos-editar", product.id)} className="font-display text-sm text-brand hover:underline">
+              Editar
+            </NavButton>
+            <DeleteProductButton id={product.id} name={product.name} />
+          </div>,
+        ],
+      }))}
+    />
   );
 }

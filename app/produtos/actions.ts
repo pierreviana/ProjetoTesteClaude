@@ -1,8 +1,9 @@
 "use server";
 
 import { updateTag } from "next/cache";
-import { redirect } from "next/navigation";
-import { requireSession } from "@/lib/auth/current-user";
+import { requireCompanyContext } from "@/lib/auth/company";
+import { navigate } from "@/lib/navigation/server";
+import { withScreen } from "@/lib/navigation/state";
 import { ProductNotFoundError } from "@/lib/products/errors";
 import { validateImageFile } from "@/lib/products/images";
 import { createProduct, deleteProduct, updateProduct, type ImageSlotChange } from "@/lib/products/repository";
@@ -19,7 +20,8 @@ import { PRODUCTS_TAG, productTag } from "./cache-tags";
 import type { ProductFormState } from "./form-state";
 
 // Server Actions are public endpoints (gotchas #2/#11/#5): every action first
-// requires a valid session (proxy.ts is only an optimistic check), then
+// requires a valid session and the server-resolved active company (every
+// write is scoped to it — security.md → Multi-company isolation), then
 // validates every input — id, text fields and each uploaded file.
 // Request body size is capped by experimental.serverActions.bodySizeLimit.
 
@@ -71,7 +73,7 @@ export async function createProductAction(
   _prevState: ProductFormState,
   formData: FormData,
 ): Promise<ProductFormState> {
-  await requireSession();
+  const { company } = await requireCompanyContext();
   const values = submittedValues(formData);
   const slots = imageSlotsFromForm(formData);
 
@@ -87,14 +89,15 @@ export async function createProductAction(
   }
 
   try {
-    await createProduct(parsed.data, images.changes);
+    await createProduct(company.id, parsed.data, images.changes);
   } catch (error) {
     console.error("[products] unexpected create error", error);
     return failure(values, slots, { message: UNEXPECTED_MESSAGE });
   }
 
   updateTag(PRODUCTS_TAG);
-  redirect("/produtos"); // throws: must stay outside try/catch
+  // Back to the list (single URL: navigation state + redirect to "/"). Throws: keep outside try/catch.
+  return navigate((state) => withScreen(state, "produtos"));
 }
 
 export async function updateProductAction(
@@ -102,7 +105,7 @@ export async function updateProductAction(
   _prevState: ProductFormState,
   formData: FormData,
 ): Promise<ProductFormState> {
-  await requireSession();
+  const { company } = await requireCompanyContext();
   const values = submittedValues(formData);
   const slots = imageSlotsFromForm(formData);
 
@@ -121,7 +124,7 @@ export async function updateProductAction(
   }
 
   try {
-    await updateProduct(parsedId.data, parsed.data, images.changes);
+    await updateProduct(company.id, parsedId.data, parsed.data, images.changes);
   } catch (error) {
     if (error instanceof ProductNotFoundError) return failure(values, slots, { message: NOT_FOUND_MESSAGE });
     console.error("[products] unexpected update error", error);
@@ -130,16 +133,17 @@ export async function updateProductAction(
 
   updateTag(PRODUCTS_TAG);
   updateTag(productTag(parsedId.data));
-  redirect("/produtos");
+  // Back to the list (single URL: navigation state + redirect to "/"). Throws: keep outside try/catch.
+  return navigate((state) => withScreen(state, "produtos"));
 }
 
 export async function deleteProductAction(id: unknown): Promise<ProductFormState> {
-  await requireSession();
+  const { company } = await requireCompanyContext();
   const parsedId = productIdSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, message: NOT_FOUND_MESSAGE };
 
   try {
-    await deleteProduct(parsedId.data);
+    await deleteProduct(company.id, parsedId.data);
   } catch (error) {
     if (error instanceof ProductNotFoundError) return { ok: false, message: NOT_FOUND_MESSAGE };
     console.error("[products] unexpected delete error", error);
@@ -148,5 +152,6 @@ export async function deleteProductAction(id: unknown): Promise<ProductFormState
 
   updateTag(PRODUCTS_TAG);
   updateTag(productTag(parsedId.data));
-  redirect("/produtos");
+  // Back to the list (single URL: navigation state + redirect to "/"). Throws: keep outside try/catch.
+  return navigate((state) => withScreen(state, "produtos"));
 }

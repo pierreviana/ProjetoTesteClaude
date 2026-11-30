@@ -29,7 +29,7 @@ export function DeleteUserButton({ id, name }: DeleteUserButtonProps) {
         type="button"
         onClick={handleClick}
         disabled={pending}
-        className="text-sm font-medium text-red-600 hover:text-red-800 disabled:opacity-60"
+        className="font-display text-sm text-red-600 hover:text-red-700 disabled:opacity-60"
       >
         {pending ? "Excluindo…" : "Excluir"}
       </button>

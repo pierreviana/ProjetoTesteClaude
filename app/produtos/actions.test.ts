@@ -14,8 +14,25 @@ class RedirectSignal extends Error {
 
 vi.mock("@/lib/products/repository", () => repo);
 const requireSession = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/auth/current-user", () => ({ requireSession }));
+// Multi-company: actions get the session + server-resolved active company.
+const COMPANY = "ccompanyactive00000000001";
+vi.mock("@/lib/auth/company", () => ({
+  requireCompanyContext: async () => ({ session: await requireSession(), company: { id: COMPANY, name: "Empresa" } }),
+  isGlobal: (session: { user: { role?: string } }) => session.user.role === "GLOBAL",
+  userScopeFor: (context: { session: { user: { role?: string } }; company: { id: string } }) => ({
+    kind: context.session.user.role === "GLOBAL" ? "global" : "company",
+    companyId: context.company.id,
+  }),
+}));
 vi.mock("next/cache", () => ({ updateTag }));
+// Single URL: actions finish with navigate() (nav-state cookie + redirect to "/").
+vi.mock("@/lib/navigation/server", () => ({
+  navigate: (update: (state: { screen: string; lists: object }) => { screen: string }) => {
+    const next = update({ screen: "home", lists: {} });
+    throw Object.assign(new Error("navigate"), { url: "/", screen: next.screen });
+  },
+}));
+
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new RedirectSignal(url);
@@ -46,11 +63,11 @@ beforeEach(() => {
 });
 
 describe("authentication", () => {
-  it("redirects to /login without a session before validating or writing", async () => {
+  it("redirects to / (login screen) without a session before validating or writing", async () => {
     requireSession.mockImplementation(() => {
-      throw new RedirectSignal("/login");
+      throw new RedirectSignal("/");
     });
-    await expect(createProductAction(idle, form(validFields))).rejects.toMatchObject({ url: "/login" });
+    await expect(createProductAction(idle, form(validFields))).rejects.toMatchObject({ url: "/" });
     expect(Object.values(repo).some((fn) => fn.mock.calls.length > 0)).toBe(false);
   });
 });
@@ -88,9 +105,10 @@ describe("createProductAction", () => {
     repo.createProduct.mockResolvedValue("new-id");
     await expect(
       createProductAction(idle, form({ ...validFields, image_2: new File([PNG], "a.png") })),
-    ).rejects.toMatchObject({ url: "/produtos" });
+    ).rejects.toMatchObject({ url: "/", screen: "produtos" });
 
-    const [data, changes] = repo.createProduct.mock.calls[0];
+    const [companyId, data, changes] = repo.createProduct.mock.calls[0];
+    expect(companyId).toBe(COMPANY);
     expect(data).toEqual({ name: "Café", description: null, price: "1234.50", unit: "KG" });
     expect(changes.map((c: { position: number; image: unknown }) => [c.position, c.image !== null])).toEqual([
       [0, false],
@@ -120,8 +138,9 @@ describe("updateProductAction", () => {
     repo.updateProduct.mockResolvedValue(undefined);
     await expect(
       updateProductAction(VALID_ID, idle, form({ ...validFields, remove_0: "on" })),
-    ).rejects.toMatchObject({ url: "/produtos" });
-    const [id, , changes] = repo.updateProduct.mock.calls[0];
+    ).rejects.toMatchObject({ url: "/", screen: "produtos" });
+    const [companyId, id, , changes] = repo.updateProduct.mock.calls[0];
+    expect(companyId).toBe(COMPANY);
     expect(id).toBe(VALID_ID);
     expect(changes[0]).toEqual({ position: 0, remove: true, image: null });
     expect(updateTag).toHaveBeenCalledWith("products");
@@ -142,7 +161,7 @@ describe("deleteProductAction", () => {
 
   it("deletes, invalidates list + detail and redirects", async () => {
     repo.deleteProduct.mockResolvedValue(undefined);
-    await expect(deleteProductAction(VALID_ID)).rejects.toMatchObject({ url: "/produtos" });
+    await expect(deleteProductAction(VALID_ID)).rejects.toMatchObject({ url: "/", screen: "produtos" });
     expect(updateTag).toHaveBeenCalledWith("products");
     expect(updateTag).toHaveBeenCalledWith(`product:${VALID_ID}`);
   });

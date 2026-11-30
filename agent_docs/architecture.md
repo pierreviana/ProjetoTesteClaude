@@ -69,6 +69,29 @@ invented convention, it's what real production projects already use.
 No non-obvious architecture decisions yet — the project is a simple
 CRUD following the default structure in CLAUDE.md.
 
+## Single URL (decided by the developer on 2026-11-29)
+
+The address bar always shows `/`. The developer chose this knowing the
+trade-offs (browser Back leaves the app, no deep links, tabs share state).
+
+- **One page:** `app/page.tsx` renders `CurrentScreen`, which shows the login
+  screen without a session, otherwise the screen saved in the navigation state.
+  There are no other page routes; `proxy.ts` sends any other path to `/`.
+- **Navigation state:** an httpOnly cookie `nav` (`lib/navigation/state.ts` —
+  pure, Zod-validated, tamper-tolerant; `lib/navigation/server.ts` — read/write).
+  It holds the current screen (+ record id for edit screens) and, per list,
+  search / filters / page / view, so lists remember where you were.
+- **Moving around = Server Actions**, never links: `app/_actions/navigation.ts`
+  (validated, session required). UI uses `NavButton` (a tiny form, works without
+  JS) or `ActionButton` (client, for use inside another `<form>`).
+- **Mutations** finish with `navigate(...)` (save state + `redirect("/")`)
+  instead of redirecting to a path.
+- **Reports** are plain `<a download>` links to `/api/relatorios/*`; the route
+  reads the list's search/filters from the navigation state (no query string).
+- Route Handlers under `/api` still exist (images, reports) — they are fetched
+  by the browser, not navigated to, so they never show in the address bar.
+- Hiding URLs is **not** a security control; auth checks stay where they were.
+
 ## Agent Operating Notes — Next.js 2026
 
 ### DO

@@ -1,19 +1,16 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Poppins, Roboto } from "next/font/google";
 import { Suspense } from "react";
 import { MainNav } from "@/components/ui/MainNav";
+import { SiteFooter } from "@/components/ui/SiteFooter";
+import { BrandMark } from "@/components/ui/BrandMark";
+import { BrandButton } from "./_components/BrandButton";
+import { SessionTabs } from "./_components/SessionTabs";
 import { UserMenu } from "./_components/UserMenu";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const poppins = Poppins({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-poppins" });
+const roboto = Roboto({ subsets: ["latin"], weight: ["400", "500", "700"], variable: "--font-roboto" });
 
 export const metadata: Metadata = {
   title: { default: "Projeto Teste", template: "%s · Projeto Teste" },
@@ -22,18 +19,28 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="pt-BR"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col bg-zinc-50 text-zinc-900">
-        <MainNav>
-          {/* Session read streams in; the rest of the shell stays static. */}
-          <Suspense fallback={null}>
-            <UserMenu />
-          </Suspense>
-        </MainNav>
-        {children}
+    <html lang="pt-BR" className={`${poppins.variable} ${roboto.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col bg-white text-gray-600">
+        <MainNav
+          // Session reads stream in; the rest of the shell stays static.
+          brand={
+            <Suspense fallback={<BrandMark />}>
+              <BrandButton />
+            </Suspense>
+          }
+          account={
+            <Suspense fallback={null}>
+              <UserMenu />
+            </Suspense>
+          }
+          tabs={
+            <Suspense fallback={null}>
+              <SessionTabs />
+            </Suspense>
+          }
+        />
+        <div className="flex flex-1 flex-col">{children}</div>
+        <SiteFooter />
       </body>
     </html>
   );

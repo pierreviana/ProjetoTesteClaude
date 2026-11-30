@@ -2,7 +2,7 @@
 
 **Projeto Teste**
 
-Customer, product and user CRUDs with email/password login. Its
+Multi-company customer, product, sales and user CRUDs with login. Its
 purpose is to test the development environment and the workflow of
 building with Claude Code — it is a sandbox, not a production product.
 
@@ -93,15 +93,23 @@ Vercel. Account/project, custom domain and environment strategy
   error "Já existe um cliente com este e-mail" via handling Prisma `P2002`,
   not only a pre-check.
 - Customer deletion is a hard delete and always requires UI confirmation.
-- No CPF/identity documents on Customer.
+- No CPF/identity documents on Customer. CPF only on a sale (optional,
+  check-digit validated, masked outside the open sale — security.md).
+- Sales: one open sale per operator; item price/unit/name are snapshots from
+  the database (never from the browser); finalized/cancelled sales are
+  read-only; users with sales cannot be deleted.
 
 - `Product.price` is `Decimal(12,2)` (never float), > 0. Up to 3 images per
   product: JPEG/PNG/WebP ≤ 2 MB, type checked by magic bytes (no SVG), stored
   in Postgres; product deletion is hard, confirmed, and cascades to images.
 
 - Users log in by email + password (scrypt hash, DB sessions — see
-  agent_docs/security.md). Every page except `/login`, every Server Action and
-  the image route require an active user; users cannot delete/deactivate
-  themselves.
+  agent_docs/security.md). Every screen, Server Action and Route Handler
+  requires an active user; users cannot delete/deactivate themselves.
+- Multi-company: users are Global (all companies, pick one after login) or
+  Empresa (one company). All data is scoped by the active company resolved on
+  the server; every query/cache key includes `companyId` (security.md).
+- Single URL: the app always shows `/`; screens change via Server Actions and a
+  navigation cookie, never links (agent_docs/architecture.md → Single URL).
 
 Full field rules: agent_docs/business-rules.md.

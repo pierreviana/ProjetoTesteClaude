@@ -1,6 +1,12 @@
-// Login result. Never carries the password back.
+// Login result. Never carries the e-mail or password back: on any failure both
+// fields come back empty (developer's rule).
 export type LoginFormState =
   | { ok: true }
-  | { ok: false; message?: string; fieldErrors?: Record<string, string[]>; values?: { email: string } };
+  | {
+      ok: false;
+      message?: string;
+      /** Set while attempts are blocked (server-enforced); the form counts down. */
+      retryAfterMs?: number;
+    };
 
 export const initialLoginFormState: LoginFormState = { ok: true };
