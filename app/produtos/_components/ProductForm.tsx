@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState, type FormEvent } from "react";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
-import { IMAGE_SLOTS } from "@/lib/products/images";
+import { IMAGE_SLOTS, UPLOAD_TOTAL_MESSAGE, uploadTotalTooLarge } from "@/lib/products/images";
 import { PRODUCT_UNITS, PRODUCT_UNIT_LABELS } from "@/lib/products/units";
 import { goToScreenAction } from "../../_actions/navigation";
 import { initialProductFormState, type ProductFormState } from "../form-state";
@@ -34,9 +34,19 @@ const EMPTY: ProductFormValues = { name: "", description: "", price: "", unit: "
 
 export function ProductForm({ action, defaultValues = EMPTY, existingImages = [], submitLabel }: ProductFormProps) {
   const [state, formAction, pending] = useActionState(action, initialProductFormState);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const errors = state.ok ? undefined : state.fieldErrors;
-  const message = state.ok ? undefined : state.message;
+  const message = uploadError ?? (state.ok ? undefined : state.message);
+
+  // Too-large uploads never reach the server on Vercel (413 before the
+  // action runs), so check the total here; the action re-checks it.
+  function checkUploadSize(event: FormEvent<HTMLFormElement>): void {
+    const sizes = Array.from(event.currentTarget.querySelectorAll<HTMLInputElement>('input[type="file"]'), (input) => input.files?.[0]?.size ?? 0);
+    const tooLarge = uploadTotalTooLarge(sizes);
+    setUploadError(tooLarge ? UPLOAD_TOTAL_MESSAGE : null);
+    if (tooLarge) event.preventDefault();
+  }
   // After a failed submit React resets the form; re-fill the text fields.
   const values: ProductFormValues =
     !state.ok && state.values
@@ -49,7 +59,7 @@ export function ProductForm({ action, defaultValues = EMPTY, existingImages = []
       : defaultValues;
 
   return (
-    <form action={formAction} noValidate className="flex max-w-3xl flex-col gap-5 rounded-2xl bg-white p-6 ring-1 ring-gray-100 sm:p-8">
+    <form action={formAction} onSubmit={checkUploadSize} noValidate className="flex max-w-3xl flex-col gap-5 rounded-2xl bg-white p-6 ring-1 ring-gray-100 sm:p-8">
       {message ? (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 ring-1 ring-red-100">
           {message}
@@ -120,7 +130,7 @@ export function ProductForm({ action, defaultValues = EMPTY, existingImages = []
 
       <div className="flex flex-col gap-2">
         <p className="text-sm font-medium text-gray-700">Imagens (opcional)</p>
-        <p className="text-xs text-gray-500">Até 3 imagens JPEG, PNG ou WebP, com no máximo 2 MB cada.</p>
+        <p className="text-xs text-gray-500">Até 3 imagens JPEG, PNG ou WebP, com no máximo 2 MB cada (até 4 MB de imagens novas por vez).</p>
         <div className="grid gap-4 sm:grid-cols-3">
           {Array.from({ length: IMAGE_SLOTS }, (_, position) => (
             <ImageSlotInput

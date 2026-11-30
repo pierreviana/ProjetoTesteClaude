@@ -56,6 +56,8 @@ revisit if any limit is wrong.
 ### Product images
 
 - Up to **3 images**, one per slot. Each is **JPEG, PNG or WebP, max 2 MB**.
+- New images sent in one save total **at most 4 MB** (Vercel's 4.5 MB request
+  limit — deploy.md); kept images don't count, so the 3rd is added in an edit.
 - File type is decided by the file's **magic bytes**, never by the
   browser-declared MIME type or extension. SVG is rejected (it can carry
   scripts — XSS).

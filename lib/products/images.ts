@@ -4,6 +4,19 @@
 
 export const IMAGE_SLOTS = 3;
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
+/**
+ * New images sent in ONE save are capped at 4 MB in total: Vercel Functions
+ * reject request bodies over 4.5 MB (413) before the Server Action runs.
+ * Kept images are not re-sent, so a 3rd image can be added in a later edit.
+ */
+export const MAX_UPLOAD_TOTAL_BYTES = 4 * 1024 * 1024;
+export const UPLOAD_TOTAL_MESSAGE =
+  "As imagens novas somam mais de 4 MB. Salve com menos imagens e adicione as demais editando o produto.";
+
+export function uploadTotalTooLarge(sizes: number[]): boolean {
+  return sizes.reduce((total, size) => total + size, 0) > MAX_UPLOAD_TOTAL_BYTES;
+}
+
 export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export type AllowedImageType = (typeof ALLOWED_IMAGE_TYPES)[number];
 

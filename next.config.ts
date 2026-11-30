@@ -14,14 +14,21 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   experimental: {
     serverActions: {
-      // Product form uploads up to 3 images of 2 MB each (default limit: 1 MB).
-      bodySizeLimit: "7mb",
+      // Product form uploads images (default limit: 1 MB). Same ceiling as
+      // Vercel Functions' request body (4.5 MB), so local dev behaves like
+      // production; new images per save are capped at 4 MB in total.
+      bodySizeLimit: "4.5mb",
     },
   },
   partialPrefetching: true,
   // PDFKit loads its font metric files from disk at runtime; bundling breaks
   // those paths, so it is required natively by Node instead.
   serverExternalPackages: ["pdfkit"],
+  // ...and those .afm files are read with fs at runtime, which output file
+  // tracing may miss: ship them explicitly with the report routes (Vercel).
+  outputFileTracingIncludes: {
+    "/api/relatorios/*": ["./node_modules/pdfkit/js/data/**/*"],
+  },
   turbopack: {
     rules: {
       "*.css": {

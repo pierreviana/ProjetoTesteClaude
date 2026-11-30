@@ -86,6 +86,8 @@ Always respond in Brazilian Portuguese, regardless of the language used in the p
 
 Vercel. Account/project, custom domain and environment strategy
 (preview/staging/production) are not defined yet — ask before assuming any.
+Platform limits already reflected in the code (4.5 MB request body, Node
+26.x, pooled vs direct DB URL, PDFKit files): @agent_docs/deploy.md
 
 # Critical Business Rules
 

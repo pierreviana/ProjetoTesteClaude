@@ -5,7 +5,7 @@ import { requireCompanyContext } from "@/lib/auth/company";
 import { navigate } from "@/lib/navigation/server";
 import { withScreen } from "@/lib/navigation/state";
 import { ProductNotFoundError } from "@/lib/products/errors";
-import { validateImageFile } from "@/lib/products/images";
+import { UPLOAD_TOTAL_MESSAGE, uploadTotalTooLarge, validateImageFile } from "@/lib/products/images";
 import { createProduct, deleteProduct, updateProduct, type ImageSlotChange } from "@/lib/products/repository";
 import {
   createProductSchema,
@@ -23,7 +23,8 @@ import type { ProductFormState } from "./form-state";
 // requires a valid session and the server-resolved active company (every
 // write is scoped to it — security.md → Multi-company isolation), then
 // validates every input — id, text fields and each uploaded file.
-// Request body size is capped by experimental.serverActions.bodySizeLimit.
+// Request body size is capped by experimental.serverActions.bodySizeLimit
+// (4.5 MB, same as Vercel) and new images by MAX_UPLOAD_TOTAL_BYTES.
 
 const NOT_FOUND_MESSAGE = "Produto não encontrado. Ele pode ter sido excluído.";
 const UNEXPECTED_MESSAGE = "Não foi possível salvar o produto. Tente novamente.";
@@ -43,6 +44,11 @@ async function validateImageSlots(
 ): Promise<{ ok: true; changes: ImageSlotChange[] } | { ok: false; fieldErrors: Record<string, string[]> }> {
   const fieldErrors: Record<string, string[]> = {};
   const changes: ImageSlotChange[] = [];
+  const withFile = slots.filter((slot) => slot.file);
+  if (uploadTotalTooLarge(withFile.map((slot) => slot.file!.size))) {
+    for (const slot of withFile) fieldErrors[`image_${slot.position}`] = [UPLOAD_TOTAL_MESSAGE];
+    return { ok: false, fieldErrors };
+  }
   for (const slot of slots) {
     if (!slot.file) {
       changes.push({ position: slot.position, remove: slot.remove, image: null });

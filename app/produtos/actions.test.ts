@@ -94,6 +94,17 @@ describe("createProductAction", () => {
     expect(repo.createProduct).not.toHaveBeenCalled();
   });
 
+  it("new images over 4 MB in total are refused (Vercel 4.5 MB body limit), each 2 MB file valid", async () => {
+    const big = () => {
+      const bytes = new Uint8Array(1_500_000);
+      bytes.set(PNG);
+      return new File([bytes], "grande.png");
+    };
+    const result = await createProductAction(idle, form({ ...validFields, image_0: big(), image_1: big(), image_2: big() }));
+    expect(result).toMatchObject({ ok: false, fieldErrors: { image_0: [expect.stringContaining("4 MB")], image_2: [expect.stringContaining("4 MB")] } });
+    expect(repo.createProduct).not.toHaveBeenCalled();
+  });
+
   it("returns a generic message for unexpected errors without leaking details", async () => {
     repo.createProduct.mockRejectedValue(new Error("password authentication failed"));
     const result = await createProductAction(idle, form(validFields));

@@ -101,7 +101,7 @@ function slug(name: string): string {
 }
 
 async function main(): Promise<void> {
-  const connectionString = process.env.DATABASE_URL;
+  const connectionString = process.env.DIRECT_URL ?? process.env.DATABASE_URL;
   const demoPassword = process.env.SEED_DEMO_PASSWORD;
   if (!connectionString) throw new Error("DATABASE_URL is not set");
   if (!demoPassword) throw new Error("SEED_DEMO_PASSWORD is not set (.env)");
