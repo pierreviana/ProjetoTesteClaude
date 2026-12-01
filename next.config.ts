@@ -21,13 +21,14 @@ const nextConfig: NextConfig = {
     },
   },
   partialPrefetching: true,
-  // PDFKit loads its font metric files from disk at runtime; bundling breaks
+  // PDFKit loads its font data from disk at runtime; bundling breaks
   // those paths, so it is required natively by Node instead.
   serverExternalPackages: ["pdfkit"],
-  // ...and those .afm files are read with fs at runtime, which output file
-  // tracing may miss: ship them explicitly with the report routes (Vercel).
+  // ...and since 0.21 it loads the standard-font metrics (js/standard-fonts)
+  // and the ICC profile (js/data) by computed paths at runtime, which output
+  // file tracing may miss: ship them explicitly with the report routes (Vercel).
   outputFileTracingIncludes: {
-    "/api/relatorios/*": ["./node_modules/pdfkit/js/data/**/*"],
+    "/api/relatorios/*": ["./node_modules/pdfkit/js/standard-fonts/**/*", "./node_modules/pdfkit/js/data/**/*"],
   },
   turbopack: {
     rules: {

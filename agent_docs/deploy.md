@@ -16,9 +16,10 @@ ask before assuming any of them. Limits below verified against the Vercel docs
   setting). Vercel offers 26.x (default), 24.x, 22.x.
 - **Function duration (Hobby):** 300 s max — PDF reports (≤ 5,000 rows) are
   well within it.
-- **PDFKit** reads its `.afm` font files from disk: it is a
-  `serverExternalPackages` entry and its `js/data` folder is force-included in
-  the report routes via `outputFileTracingIncludes`. Verify a PDF download on
+- **PDFKit** (0.21+) loads its standard-font metrics (`js/standard-fonts`)
+  and data (`js/data`) by computed paths: it is a `serverExternalPackages`
+  entry and both folders are force-included in the report routes via
+  `outputFileTracingIncludes`. Verify a PDF download on
   the first deploy.
 - **No persistent filesystem:** product images live in Postgres (by design).
 
