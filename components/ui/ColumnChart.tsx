@@ -41,7 +41,8 @@ export function ColumnChart({ title, points, formatTick }: ColumnChartProps) {
   const slot = Math.min(SLOT_MAX, Math.max(6, Math.floor(640 / Math.max(points.length, 1))));
   const barWidth = Math.max(2, Math.min(24, slot - 2));
   const width = PAD_LEFT + points.length * slot + 8;
-  const ticks = [0, max / 4, max / 2, (3 * max) / 4, max];
+  // No data: just the baseline (no fake "R$ 0,3" ticks).
+  const ticks = points.some((point) => point.value > 0) ? [0, max / 4, max / 2, (3 * max) / 4, max] : [0];
   const peak = points.reduce((best, point, index) => (point.value > (points[best]?.value ?? -1) ? index : best), 0);
   const labelEvery = Math.ceil(points.length / 10); // ~10 x-labels max
 
