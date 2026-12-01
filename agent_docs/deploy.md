@@ -13,7 +13,8 @@ ask before assuming any of them. Limits below verified against the Vercel docs
   per save** (`MAX_UPLOAD_TOTAL_BYTES`, checked in the browser and again in the
   action). Each image may still be 2 MB; a 3rd one is added in a later edit.
 - **Node.js:** `engines.node = "26.x"` in package.json (overrides the project
-  setting). Vercel offers 26.x (default), 24.x, 22.x.
+  setting). Vercel offers 26.x (default), 24.x, 22.x. Local dev uses Node 26
+  too (`.nvmrc` = 26; `@types/node` 26), since 2026-12-01.
 - **Function duration (Hobby):** 300 s max — PDF reports (≤ 5,000 rows) are
   well within it.
 - **PDFKit** (0.21+) loads its standard-font metrics (`js/standard-fonts`)
