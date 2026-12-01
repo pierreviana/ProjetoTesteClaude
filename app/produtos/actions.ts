@@ -4,7 +4,7 @@ import { updateTag } from "next/cache";
 import { requireCompanyContext } from "@/lib/auth/company";
 import { navigate } from "@/lib/navigation/server";
 import { withScreen } from "@/lib/navigation/state";
-import { ProductNotFoundError } from "@/lib/products/errors";
+import { DuplicateProductCodeError, ProductNotFoundError } from "@/lib/products/errors";
 import { UPLOAD_TOTAL_MESSAGE, uploadTotalTooLarge, validateImageFile } from "@/lib/products/images";
 import { createProduct, deleteProduct, updateProduct, type ImageSlotChange } from "@/lib/products/repository";
 import {
@@ -35,7 +35,7 @@ function submittedValues(formData: FormData): Record<string, string> {
     const value = formData.get(key);
     return typeof value === "string" ? value : "";
   };
-  return { name: get("name"), description: get("description"), price: get("price"), unit: get("unit") };
+  return { name: get("name"), code: get("code"), description: get("description"), price: get("price"), unit: get("unit") };
 }
 
 /** Validates every uploaded file; returns per-slot field errors or the changes to apply. */
@@ -97,6 +97,7 @@ export async function createProductAction(
   try {
     await createProduct(company.id, parsed.data, images.changes);
   } catch (error) {
+    if (error instanceof DuplicateProductCodeError) return failure(values, slots, { fieldErrors: { code: [error.message] } });
     console.error("[products] unexpected create error", error);
     return failure(values, slots, { message: UNEXPECTED_MESSAGE });
   }
@@ -133,6 +134,7 @@ export async function updateProductAction(
     await updateProduct(company.id, parsedId.data, parsed.data, images.changes);
   } catch (error) {
     if (error instanceof ProductNotFoundError) return failure(values, slots, { message: NOT_FOUND_MESSAGE });
+    if (error instanceof DuplicateProductCodeError) return failure(values, slots, { fieldErrors: { code: [error.message] } });
     console.error("[products] unexpected update error", error);
     return failure(values, slots, { message: UNEXPECTED_MESSAGE });
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCustomersReport, buildProductsReport, buildSalesReport, buildUsersReport } from "./builders";
+import { buildCustomersReport, buildPaymentMethodsReport, buildProductsReport, buildSalesReport, buildUsersReport } from "./builders";
 
 const context = { generatedBy: "Ana", generatedAt: "29/11/2026, 10:00", total: 1 };
 
@@ -15,10 +15,24 @@ describe("report builders", () => {
   });
 
   it("products: unit label and Brazilian price, price column right-aligned", () => {
-    const report = buildProductsReport([{ name: "Café", unit: "KG", price: "1234.50" }], { ...context, filterLabel: 'Busca: "caf"' });
+    const report = buildProductsReport(
+      [{ name: "Café", code: "789123", unit: "KG", price: "1234.50" }, { name: "Chá", code: null, unit: "UN", price: "7.00" }],
+      { ...context, filterLabel: 'Busca: "caf"' },
+    );
     expect(report.filter).toBe('Busca: "caf"');
-    expect(report.rows).toEqual([["Café", "Quilograma (kg)", "R$ 1.234,50"]]);
-    expect(report.columns[2]).toMatchObject({ header: "Valor", align: "right" });
+    expect(report.rows).toEqual([["Café", "789123", "Quilograma (kg)", "R$ 1.234,50"], ["Chá", "-", "Unidade (un)", "R$ 7,00"]]);
+    expect(report.columns[3]).toMatchObject({ header: "Valor", align: "right" });
+  });
+
+  it("payment methods: kind label and change rule", () => {
+    const report = buildPaymentMethodsReport(
+      [{ name: "Dinheiro", kind: "DINHEIRO", active: true }, { name: "Vale", kind: "OUTRO", active: false }],
+      context,
+    );
+    expect(report.rows).toEqual([
+      ["Dinheiro", "Dinheiro", "Calcula troco", "Ativa"],
+      ["Vale", "Outro", "Valor exato", "Inativa"],
+    ]);
   });
 
   it("users: last login formatted and never any password field", () => {

@@ -192,7 +192,7 @@ async function main(): Promise<void> {
       const email = `${slug(user.name)}@example.com`;
       await prisma.user.upsert({
         where: { email },
-        create: { name: user.name, email, passwordHash, active: user.active ?? true, role: "EMPRESA", companyId },
+        create: { name: user.name.toUpperCase(), email, passwordHash, active: user.active ?? true, role: "EMPRESA", companyId },
         update: {},
       });
     }

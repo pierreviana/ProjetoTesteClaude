@@ -100,6 +100,10 @@ Platform limits already reflected in the code (4.5 MB request body, Node
 - Sales: one open sale per operator; item price/unit/name are snapshots from
   the database (never from the browser); finalized/cancelled sales are
   read-only; users with sales cannot be deleted.
+- Registry text fields are stored in UPPERCASE (Zod + DB CHECK); e-mails stay
+  lowercase and passwords as typed. Required fields are marked with `*`.
+- Checkout: one or more payments per sale (payment methods registry, per
+  company); only cash may exceed the amount due — the excess is the change.
 
 - `Product.price` is `Decimal(12,2)` (never float), > 0. Up to 3 images per
   product: JPEG/PNG/WebP ≤ 2 MB, type checked by magic bytes (no SVG), stored

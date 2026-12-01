@@ -25,6 +25,7 @@ export function ProductTable({ products, sort, sortAction }: ProductTableProps) 
       columns={[
         { header: "Imagem", srOnly: true },
         { header: "Nome", sortKey: "nome" },
+        { header: "Código", hideOnMobile: true, sortKey: "codigo" },
         { header: "Descrição", hideOnMobile: true, sortKey: "descricao" },
         { header: "Unidade", hideOnMobile: true, sortKey: "unidade" },
         { header: "Valor", align: "right", sortKey: "valor" },
@@ -35,6 +36,7 @@ export function ProductTable({ products, sort, sortAction }: ProductTableProps) 
         cells: [
           <ProductThumbnail key="img" imageId={product.coverImageId} alt={product.name} size={40} />,
           <span key="name" className="font-display font-medium text-ink">{product.name}</span>,
+          <span key="code" className="tabular-nums">{product.code ?? "—"}</span>,
           <span key="desc" className="line-clamp-1 max-w-xs">{product.description ?? "—"}</span>,
           PRODUCT_UNIT_SHORT[product.unit],
           <span key="price" className="whitespace-nowrap font-display font-medium tabular-nums text-ink">{formatPrice(product.price)}</span>,

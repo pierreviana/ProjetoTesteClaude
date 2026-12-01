@@ -7,6 +7,7 @@ import { LoginScreen } from "../login/_components/LoginScreen";
 import { ProductEditScreen, ProductListScreen, ProductNewScreen } from "../produtos/_components/ProductScreens";
 import { UserEditScreen, UserListScreen, UserNewScreen } from "../usuarios/_components/UserScreens";
 import { SaleScreen } from "../vendas/_components/SaleScreen";
+import { PaymentMethodEditScreen, PaymentMethodListScreen, PaymentMethodNewScreen } from "../pagamentos/_components/PaymentMethodScreens";
 import { DashboardScreen } from "../dashboard/_components/DashboardScreen";
 import { SalesListScreen } from "../vendas/_components/SalesListScreen";
 import type { ReactNode } from "react";
@@ -14,6 +15,7 @@ import { Container } from "@/components/ui/Container";
 import { CompanyEditScreen, CompanyListScreen, CompanyNewScreen } from "../empresas/_components/CompanyScreens";
 import { CompanyPickerScreen } from "./CompanyPickerScreen";
 import { HomeScreen } from "./HomeScreen";
+import { AutoFocusFirstField } from "@/components/ui/AutoFocusFirstField";
 
 // Screens that do not depend on an active company (global users only).
 const COMPANY_ADMIN_SCREENS = new Set(["empresas", "empresas-novo", "empresas-editar", "selecionar-empresa"]);
@@ -22,6 +24,18 @@ const COMPANY_ADMIN_SCREENS = new Set(["empresas", "empresas-novo", "empresas-ed
 // navigation state. Session check first — this is the auth gate for every
 // screen (each data read and action still re-checks on its own).
 export async function CurrentScreen() {
+  const [nav, session] = await Promise.all([getNavState(), getCurrentSession()]);
+  // Focus the first editable field each time a screen opens: the key changes
+  // per screen, record and login state, which remounts the helper.
+  return (
+    <>
+      <AutoFocusFirstField key={`${session ? "in" : "out"}:${nav.screen}:${nav.id ?? ""}`} />
+      <ScreenContent />
+    </>
+  );
+}
+
+async function ScreenContent() {
   const session = await getCurrentSession();
   if (!session) {
     return (
@@ -98,6 +112,12 @@ function renderScreen(nav: Awaited<ReturnType<typeof getNavState>>, currentUserI
       return <UserEditScreen id={nav.id!} currentUserId={currentUserId} />;
     case "vendas":
       return <SalesListScreen list={listStateOf(nav, "vendas")} />;
+    case "pagamentos":
+      return <PaymentMethodListScreen list={listStateOf(nav, "pagamentos")} />;
+    case "pagamentos-novo":
+      return <PaymentMethodNewScreen />;
+    case "pagamentos-editar":
+      return <PaymentMethodEditScreen id={nav.id!} />;
     case "dashboard":
       return <DashboardScreen list={listStateOf(nav, "dashboard")} />;
     default:

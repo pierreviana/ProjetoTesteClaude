@@ -120,7 +120,7 @@ describe("createProductAction", () => {
 
     const [companyId, data, changes] = repo.createProduct.mock.calls[0];
     expect(companyId).toBe(COMPANY);
-    expect(data).toEqual({ name: "Café", description: null, price: "1234.50", unit: "KG" });
+    expect(data).toEqual({ name: "CAFÉ", code: null, description: null, price: "1234.50", unit: "KG" });
     expect(changes.map((c: { position: number; image: unknown }) => [c.position, c.image !== null])).toEqual([
       [0, false],
       [1, false],

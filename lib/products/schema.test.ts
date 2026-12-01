@@ -18,11 +18,20 @@ function errorsFor(input: Record<string, unknown>): Record<string, string[]> {
 describe("product schema", () => {
   it("normalizes a valid product", () => {
     expect(createProductSchema.parse({ ...valid, name: "  Café em grãos ", description: "  Torra média " })).toEqual({
-      name: "Café em grãos",
-      description: "Torra média",
+      name: "CAFÉ EM GRÃOS",
+      code: null,
+      description: "TORRA MÉDIA",
       price: "39.90",
       unit: "KG",
     });
+  });
+
+  it("code: optional, trimmed, uppercased; letters/digits/./- only, up to 50", () => {
+    expect(createProductSchema.parse({ ...valid, code: " 7891234567895 " }).code).toBe("7891234567895");
+    expect(createProductSchema.parse({ ...valid, code: "abc-1.2" }).code).toBe("ABC-1.2");
+    expect(createProductSchema.parse({ ...valid, code: "  " }).code).toBeNull();
+    expect(createProductSchema.safeParse({ ...valid, code: "12 34" }).success).toBe(false);
+    expect(createProductSchema.safeParse({ ...valid, code: "9".repeat(51) }).success).toBe(false);
   });
 
   it("stores an empty description as null", () => {

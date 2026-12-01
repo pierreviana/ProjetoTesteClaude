@@ -12,6 +12,7 @@ const TABS: { screen: Screen; label: string }[] = [
   { screen: "vendas", label: "Vendas" },
   { screen: "clientes", label: "Clientes" },
   { screen: "produtos", label: "Produtos" },
+  { screen: "pagamentos", label: "Pagamentos" },
   { screen: "usuarios", label: "Usuários" },
 ];
 

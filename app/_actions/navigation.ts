@@ -10,6 +10,7 @@ import { parseProductFilters, productFiltersToParams } from "@/lib/products/filt
 import { parseSaleFilters, saleFiltersToParams } from "@/lib/sales/filters";
 import { companyFiltersToParams, parseCompanyFilters } from "@/lib/companies/filters";
 import { dashboardFiltersToParams, parseDashboardFilters } from "@/lib/sales/dashboard-period";
+import { parsePaymentMethodFilters, paymentMethodFiltersToParams } from "@/lib/payment-methods/filters";
 import { parseUserFilters, userFiltersToParams } from "@/lib/users/filters";
 
 // Navigation is done by Server Actions instead of links, so the address bar
@@ -31,6 +32,7 @@ const FILTER_SERIALIZERS: Record<Entity, (formData: FormData) => Record<string, 
   usuarios: (formData) => userFiltersToParams(parseUserFilters(formDataToRecord(formData))),
   vendas: (formData) => saleFiltersToParams(parseSaleFilters(formDataToRecord(formData))),
   empresas: (formData) => companyFiltersToParams(parseCompanyFilters(formDataToRecord(formData))),
+  pagamentos: (formData) => paymentMethodFiltersToParams(parsePaymentMethodFilters(formDataToRecord(formData))),
   dashboard: (formData) => dashboardFiltersToParams(parseDashboardFilters(formDataToRecord(formData))),
 };
 

@@ -75,6 +75,7 @@ export async function ProductEditScreen({ id }: ProductEditScreenProps) {
         existingImages={existingImages}
         defaultValues={{
           name: product.name,
+          code: product.code ?? "",
           description: product.description ?? "",
           price: priceToInput(product.price),
           unit: product.unit,

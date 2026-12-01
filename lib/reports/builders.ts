@@ -6,6 +6,7 @@ import { maskCpf } from "../sales/cpf";
 import { formatCnpj } from "../companies/cnpj";
 import { scaledToString, stringToScaled } from "../sales/decimal";
 import { formatSaleDate, formatSaleNumber, SALE_STATUS_LABELS } from "../sales/format";
+import { givesChange, PAYMENT_KIND_LABELS, type PaymentKindCode } from "../payment-methods/kinds";
 import type { TableReport } from "./table-pdf";
 
 // Pure mapping from records to report tables (testable without PDF or DB).
@@ -50,17 +51,18 @@ export function buildCustomersReport(
 }
 
 export function buildProductsReport(
-  products: { name: string; unit: ProductUnitCode; price: string }[],
+  products: { name: string; code?: string | null; unit: ProductUnitCode; price: string }[],
   context: ReportContext,
 ): TableReport {
   return {
     ...base("Relatório de produtos", context),
     columns: [
-      { header: "Nome", width: 4.5 },
-      { header: "Unidade", width: 2.2 },
+      { header: "Nome", width: 4 },
+      { header: "Código", width: 2 },
+      { header: "Unidade", width: 2 },
       { header: "Valor", width: 1.6, align: "right" },
     ],
-    rows: products.map((product) => [product.name, PRODUCT_UNIT_LABELS[product.unit], formatPrice(product.price)]),
+    rows: products.map((product) => [product.name, product.code || "-", PRODUCT_UNIT_LABELS[product.unit], formatPrice(product.price)]),
   };
 }
 
@@ -141,6 +143,27 @@ export function buildCompaniesReport(
       `${company.city}/${company.state}`,
       String(company.userCount),
       company.active ? "Ativa" : "Inativa",
+    ]),
+  };
+}
+
+export function buildPaymentMethodsReport(
+  methods: { name: string; kind: PaymentKindCode; active: boolean }[],
+  context: ReportContext,
+): TableReport {
+  return {
+    ...base("Relatório de formas de pagamento", context),
+    columns: [
+      { header: "Nome", width: 3.5 },
+      { header: "Tipo", width: 2.5 },
+      { header: "Troco", width: 2 },
+      { header: "Status", width: 1.2 },
+    ],
+    rows: methods.map((method) => [
+      method.name,
+      PAYMENT_KIND_LABELS[method.kind],
+      givesChange(method.kind) ? "Calcula troco" : "Valor exato",
+      method.active ? "Ativa" : "Inativa",
     ]),
   };
 }

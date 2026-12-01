@@ -44,7 +44,7 @@ export async function ProductList({ list }: ProductListProps) {
       <FilterBar
         action={applyListFiltersAction.bind(null, ENTITY)}
         clearAction={clearListFiltersAction.bind(null, ENTITY)}
-        searchLabel="Buscar por nome"
+        searchLabel="Buscar por nome ou código"
         query={query}
         activeCount={activeCount}
       >
@@ -55,8 +55,8 @@ export async function ProductList({ list }: ProductListProps) {
           value={filters.unidade}
           options={PRODUCT_UNITS.map((unit) => ({ value: unit, label: PRODUCT_UNIT_LABELS[unit] }))}
         />
-        <FilterInput name="precoMin" label="Preço mínimo (R$)" inputMode="decimal" placeholder="0,00" defaultValue={filterParams.precoMin} />
-        <FilterInput name="precoMax" label="Preço máximo (R$)" inputMode="decimal" placeholder="0,00" defaultValue={filterParams.precoMax} />
+        <FilterInput name="precoMin" label="Preço mínimo (R$)" mask="money" placeholder="0,00" defaultValue={filterParams.precoMin} />
+        <FilterInput name="precoMax" label="Preço máximo (R$)" mask="money" placeholder="0,00" defaultValue={filterParams.precoMax} />
         <FilterSelect
           name="imagem"
           label="Imagem"

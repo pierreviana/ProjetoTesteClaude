@@ -2,7 +2,8 @@
 
 import { useActionState, useRef } from "react";
 import { FormField } from "@/components/ui/FormField";
-import { Input } from "@/components/ui/Input";
+import { MaskedInput } from "@/components/ui/MaskedInput";
+import { onlyDigits } from "@/lib/masks";
 import { Select } from "@/components/ui/Select";
 import { updateSaleHeaderAction } from "../actions";
 import { initialSaleActionState } from "../form-state";
@@ -58,17 +59,17 @@ export function SaleHeaderForm({ customers, sellers, customerId, sellerId, cpf }
 
       <div className="sm:col-span-2">
         <FormField id="pdv-cpf" label="CPF na nota (opcional)" errors={errors?.cpf}>
-          <Input
+          <MaskedInput
+            mask="cpf"
             id="pdv-cpf"
             name="cpf"
-            inputMode="numeric"
             autoComplete="off"
             placeholder="000.000.000-00"
             maxLength={14}
             defaultValue={cpf}
             invalid={Boolean(errors?.cpf)}
             onBlur={(event) => {
-              if (event.currentTarget.value !== cpf) save();
+              if (onlyDigits(event.currentTarget.value) !== cpf) save();
             }}
             className="font-display text-lg font-semibold tracking-wide text-brand"
             aria-describedby={errors?.cpf ? "pdv-cpf-error" : undefined}

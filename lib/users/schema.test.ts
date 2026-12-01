@@ -21,7 +21,7 @@ function errors(schema: typeof createUserSchema | typeof updateUserSchema, input
 describe("createUserSchema", () => {
   it("normalizes email and drops the confirmation", () => {
     expect(createUserSchema.parse(valid)).toEqual({
-      name: "Ana Souza",
+      name: "ANA SOUZA",
       email: "ana@example.com",
       password: "senha segura",
       active: true,

@@ -4,7 +4,10 @@ import { useActionState } from "react";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
+import { RequiredNote } from "@/components/ui/RequiredNote";
 import { Input } from "@/components/ui/Input";
+import { MaskedInput } from "@/components/ui/MaskedInput";
+import type { MaskKind } from "@/lib/masks";
 import { Select } from "@/components/ui/Select";
 import { UFS } from "@/lib/companies/cnpj";
 import { goToScreenAction } from "../../_actions/navigation";
@@ -55,21 +58,33 @@ export function CompanyForm({ action, defaultValues = EMPTY, submitLabel }: Comp
       ? { ...EMPTY, ...state.values, active: state.values.active === "on" }
       : defaultValues;
 
-  const field = (name: keyof CompanyFormValues, label: string, extra: Partial<React.InputHTMLAttributes<HTMLInputElement>> = {}) => (
-    <FormField id={`company-${name}`} label={label} errors={errors?.[name]}>
-      <Input
-        id={`company-${name}`}
-        name={name}
-        defaultValue={String(values[name] ?? "")}
-        invalid={Boolean(errors?.[name])}
-        aria-describedby={errors?.[name] ? `company-${name}-error` : undefined}
-        {...extra}
-      />
-    </FormField>
-  );
+  const field = (
+    name: keyof CompanyFormValues,
+    label: string,
+    extra: Partial<React.InputHTMLAttributes<HTMLInputElement>> = {},
+    mask?: MaskKind,
+  ) => {
+    const common = {
+      id: `company-${name}`,
+      name,
+      invalid: Boolean(errors?.[name]),
+      "aria-describedby": errors?.[name] ? `company-${name}-error` : undefined,
+    };
+    return (
+      <FormField id={`company-${name}`} label={label} required={Boolean(extra.required)} errors={errors?.[name]}>
+        {mask ? (
+          // Formats while typing (CNPJ / CEP).
+          <MaskedInput {...common} {...extra} mask={mask} defaultValue={String(values[name] ?? "")} />
+        ) : (
+          <Input {...common} uppercase defaultValue={String(values[name] ?? "")} {...extra} />
+        )}
+      </FormField>
+    );
+  };
 
   return (
     <form action={formAction} noValidate className="flex max-w-3xl flex-col gap-5 rounded-2xl bg-white p-6 ring-1 ring-gray-100 sm:p-8">
+      <RequiredNote />
       {message ? (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 ring-1 ring-red-100">
           {message}
@@ -78,14 +93,14 @@ export function CompanyForm({ action, defaultValues = EMPTY, submitLabel }: Comp
 
       <h2 className="font-display text-base font-semibold text-ink">Identificação</h2>
       <div className="grid gap-5 sm:grid-cols-[1fr_2fr]">
-        {field("cnpj", "CNPJ", { inputMode: "numeric", placeholder: "00.000.000/0000-00", maxLength: 18, required: true })}
+        {field("cnpj", "CNPJ", { placeholder: "00.000.000/0000-00", maxLength: 18, required: true }, "cnpj")}
         {field("legalName", "Razão social", { maxLength: 150, required: true })}
       </div>
       {field("tradeName", "Nome fantasia (opcional)", { maxLength: 120 })}
 
       <h2 className="mt-2 font-display text-base font-semibold text-ink">Endereço</h2>
       <div className="grid gap-5 sm:grid-cols-[1fr_2fr_1fr]">
-        {field("cep", "CEP", { inputMode: "numeric", placeholder: "00000-000", maxLength: 9, required: true })}
+        {field("cep", "CEP", { placeholder: "00000-000", maxLength: 9, required: true }, "cep")}
         {field("street", "Logradouro", { maxLength: 150, required: true })}
         {field("number", "Número", { maxLength: 20, required: true })}
       </div>
@@ -95,7 +110,7 @@ export function CompanyForm({ action, defaultValues = EMPTY, submitLabel }: Comp
       </div>
       <div className="grid gap-5 sm:grid-cols-[3fr_1fr]">
         {field("city", "Cidade", { maxLength: 100, required: true })}
-        <FormField id="company-state" label="UF" errors={errors?.state}>
+        <FormField id="company-state" label="UF" required errors={errors?.state}>
           <Select key={values.state} id="company-state" name="state" defaultValue={values.state} invalid={Boolean(errors?.state)} required>
             <option value="" disabled>
               UF

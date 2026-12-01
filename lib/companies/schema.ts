@@ -7,6 +7,7 @@ const text = (label: string, min: number, max: number) =>
   z
     .string({ error: `Informe ${label}` })
     .trim()
+    .toUpperCase() // stored in uppercase (business-rules.md → Text in uppercase)
     .min(min, min > 1 ? `${label[0]!.toUpperCase()}${label.slice(1)} deve ter ao menos ${min} caracteres` : `Informe ${label}`)
     .max(max, `${label[0]!.toUpperCase()}${label.slice(1)} deve ter no máximo ${max} caracteres`);
 
@@ -14,7 +15,7 @@ const optionalText = (label: string, max: number) =>
   z
     .string()
     .nullish()
-    .transform((value) => (value ?? "").trim())
+    .transform((value) => (value ?? "").trim().toUpperCase())
     .refine((value) => value.length <= max, { error: `${label} deve ter no máximo ${max} caracteres` })
     .transform((value): string | null => (value === "" ? null : value));
 

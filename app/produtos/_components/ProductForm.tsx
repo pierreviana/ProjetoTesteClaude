@@ -4,7 +4,9 @@ import { useActionState, useState, type FormEvent } from "react";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
+import { RequiredNote } from "@/components/ui/RequiredNote";
 import { Input } from "@/components/ui/Input";
+import { MaskedInput } from "@/components/ui/MaskedInput";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { IMAGE_SLOTS, UPLOAD_TOTAL_MESSAGE, uploadTotalTooLarge } from "@/lib/products/images";
@@ -17,6 +19,7 @@ import { ImageSlotInput } from "./ImageSlotInput";
 
 export interface ProductFormValues {
   name: string;
+  code: string;
   description: string;
   price: string;
   unit: string;
@@ -30,7 +33,7 @@ export interface ProductFormProps {
   submitLabel: string;
 }
 
-const EMPTY: ProductFormValues = { name: "", description: "", price: "", unit: "" };
+const EMPTY: ProductFormValues = { name: "", code: "", description: "", price: "", unit: "" };
 
 export function ProductForm({ action, defaultValues = EMPTY, existingImages = [], submitLabel }: ProductFormProps) {
   const [state, formAction, pending] = useActionState(action, initialProductFormState);
@@ -52,6 +55,7 @@ export function ProductForm({ action, defaultValues = EMPTY, existingImages = []
     !state.ok && state.values
       ? {
           name: state.values.name ?? "",
+          code: state.values.code ?? "",
           description: state.values.description ?? "",
           price: state.values.price ?? "",
           unit: state.values.unit ?? "",
@@ -60,14 +64,16 @@ export function ProductForm({ action, defaultValues = EMPTY, existingImages = []
 
   return (
     <form action={formAction} onSubmit={checkUploadSize} noValidate className="flex max-w-3xl flex-col gap-5 rounded-2xl bg-white p-6 ring-1 ring-gray-100 sm:p-8">
+      <RequiredNote />
       {message ? (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 ring-1 ring-red-100">
           {message}
         </p>
       ) : null}
 
-      <FormField id="name" label="Nome" errors={errors?.name}>
+      <FormField id="name" label="Nome" required errors={errors?.name}>
         <Input
+          uppercase
           id="name"
           name="name"
           required
@@ -78,8 +84,22 @@ export function ProductForm({ action, defaultValues = EMPTY, existingImages = []
         />
       </FormField>
 
+      <FormField id="code" label="Código / código de barras (opcional)" hint="Usado na busca do caixa e no leitor de código de barras" errors={errors?.code}>
+        <Input
+          uppercase
+          id="code"
+          name="code"
+          maxLength={50}
+          autoComplete="off"
+          defaultValue={values.code}
+          invalid={Boolean(errors?.code)}
+          aria-describedby={errors?.code ? "code-error" : "code-hint"}
+        />
+      </FormField>
+
       <FormField id="description" label="Descrição (opcional)" hint="Até 2000 caracteres" errors={errors?.description}>
         <Textarea
+          uppercase
           id="description"
           name="description"
           rows={4}
@@ -91,11 +111,11 @@ export function ProductForm({ action, defaultValues = EMPTY, existingImages = []
       </FormField>
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <FormField id="price" label="Valor (R$)" hint="Ex.: 1.234,56" errors={errors?.price}>
-          <Input
+        <FormField id="price" label="Valor (R$)" required hint="Digite só os números: 123456 vira 1.234,56" errors={errors?.price}>
+          <MaskedInput
+            mask="money"
             id="price"
             name="price"
-            inputMode="decimal"
             required
             placeholder="0,00"
             defaultValue={values.price}
@@ -104,7 +124,7 @@ export function ProductForm({ action, defaultValues = EMPTY, existingImages = []
           />
         </FormField>
 
-        <FormField id="unit" label="Unidade de medida" errors={errors?.unit}>
+        <FormField id="unit" label="Unidade de medida" required errors={errors?.unit}>
           {/* key: a <select> only applies defaultValue on mount, and React resets
               the form after a failed submit — remount so the sent unit sticks. */}
           <Select

@@ -96,7 +96,7 @@ describe("createUserAction", () => {
   it("creates with normalized data, invalidates the list and redirects", async () => {
     await expect(createUserAction(idle, validForm())).rejects.toMatchObject({ url: "/", screen: "usuarios" });
     expect(repo.createUser).toHaveBeenCalledWith({
-      name: "Ana",
+      name: "ANA",
       email: "ana@example.com",
       password: "senha segura",
       active: true,
@@ -128,7 +128,7 @@ describe("updateUserAction", () => {
     expect(repo.updateUser).toHaveBeenCalledWith(
       companyScope,
       OTHER,
-      { name: "Bia", email: "bia@example.com", password: null, active: false, role: "EMPRESA", companyId: COMPANY },
+      { name: "BIA", email: "bia@example.com", password: null, active: false, role: "EMPRESA", companyId: COMPANY },
       expect.anything(),
     );
     expect(updateTag).toHaveBeenCalledWith(`user:${OTHER}`);

@@ -33,9 +33,13 @@ describe("companySchema", () => {
     expect(companySchema.parse(valid)).toEqual({
       ...valid,
       cnpj: "11222333000181",
-      legalName: "ACME Comércio LTDA",
+      legalName: "ACME COMÉRCIO LTDA",
       tradeName: null,
       cep: "01310100",
+      street: valid.street.toUpperCase(),
+      number: valid.number.toUpperCase(),
+      district: valid.district.toUpperCase(),
+      city: valid.city.toUpperCase(),
       complement: null,
     });
   });

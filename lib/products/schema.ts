@@ -13,13 +13,14 @@ export const DESCRIPTION_MAX = 2000;
 const nameSchema = z
   .string({ error: "Informe o nome" })
   .trim()
+  .toUpperCase() // text fields are stored in uppercase (business-rules.md → Text in uppercase)
   .min(NAME_MIN, `O nome deve ter ao menos ${NAME_MIN} caracteres`)
   .max(NAME_MAX, `O nome deve ter no máximo ${NAME_MAX} caracteres`);
 
 const descriptionSchema = z
   .string()
   .nullish()
-  .transform((value) => (value ?? "").trim())
+  .transform((value) => (value ?? "").trim().toUpperCase())
   .refine((value) => value.length <= DESCRIPTION_MAX, {
     error: `A descrição deve ter no máximo ${DESCRIPTION_MAX} caracteres`,
   })
@@ -42,10 +43,23 @@ const priceSchema = z
     return canonical;
   });
 
+export const CODE_MAX = 50;
+
+// Optional code / barcode (EAN): letters, digits, "-" and "."; stored uppercase
+// so "abc1" and "ABC1" are the same code (unique per company).
+const codeSchema = z
+  .string()
+  .nullish()
+  .transform((value) => (value ?? "").trim().toUpperCase())
+  .refine((value) => value.length <= CODE_MAX, { error: `O código deve ter no máximo ${CODE_MAX} caracteres` })
+  .refine((value) => /^[A-Z0-9.-]*$/.test(value), { error: "Use apenas letras, números, ponto ou hífen no código" })
+  .transform((value): string | null => (value === "" ? null : value));
+
 const unitSchema = z.enum(PRODUCT_UNITS, { error: "Selecione a unidade de medida" });
 
 export const productInputSchema = z.object({
   name: nameSchema,
+  code: codeSchema,
   description: descriptionSchema,
   price: priceSchema,
   unit: unitSchema,
@@ -65,6 +79,7 @@ export function productFormToObject(formData: FormData): Record<string, unknown>
   };
   return {
     name: text("name"),
+    code: text("code"),
     description: text("description"),
     price: text("price"),
     unit: text("unit"),

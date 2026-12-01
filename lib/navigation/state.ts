@@ -5,7 +5,7 @@ import { z } from "zod";
 // filters, page, view) live in an httpOnly cookie. This module is pure
 // (schema + encode/decode) so it can be tested and used anywhere.
 
-export const ENTITIES = ["clientes", "produtos", "usuarios", "vendas", "empresas", "dashboard"] as const;
+export const ENTITIES = ["clientes", "produtos", "usuarios", "vendas", "empresas", "dashboard", "pagamentos"] as const;
 export type Entity = (typeof ENTITIES)[number];
 
 export const SCREENS = [
@@ -20,6 +20,9 @@ export const SCREENS = [
   "usuarios",
   "usuarios-novo",
   "usuarios-editar",
+  "pagamentos", // payment methods
+  "pagamentos-novo",
+  "pagamentos-editar",
   "vendas", // sales listing
   "pdv", // "Realizar venda" (point of sale form)
   "empresas", // global users only

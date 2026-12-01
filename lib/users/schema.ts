@@ -8,6 +8,7 @@ export const PASSWORD_MIN_LENGTH = 8;
 const nameSchema = z
   .string({ error: "Informe o nome" })
   .trim()
+  .toUpperCase() // text fields are stored in uppercase (business-rules.md → Text in uppercase)
   .min(2, "O nome deve ter ao menos 2 caracteres")
   .max(120, "O nome deve ter no máximo 120 caracteres");
 

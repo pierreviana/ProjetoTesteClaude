@@ -15,9 +15,9 @@ function errorsFor(input: Record<string, unknown>): Record<string, string[]> {
 }
 
 describe("customer schema — name", () => {
-  it("trims surrounding whitespace", () => {
-    const data = createCustomerSchema.parse({ ...valid, name: "   Maria Silva  " });
-    expect(data.name).toBe("Maria Silva");
+  it("trims surrounding whitespace and stores uppercase (accents kept)", () => {
+    const data = createCustomerSchema.parse({ ...valid, name: "   Maria Conceição  " });
+    expect(data.name).toBe("MARIA CONCEIÇÃO");
   });
 
   it("accepts 2 and 120 characters (limits)", () => {

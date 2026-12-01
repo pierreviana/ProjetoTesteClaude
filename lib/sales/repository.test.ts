@@ -2,17 +2,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { SaleError } from "./errors";
 
-const sale = { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), findMany: vi.fn(), count: vi.fn() };
+const sale = { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findMany: vi.fn(), count: vi.fn() };
 const saleItem = { findFirst: vi.fn(), create: vi.fn(), delete: vi.fn(), aggregate: vi.fn() };
 const product = { findFirst: vi.fn() };
 const customer = { findFirst: vi.fn() };
 const user = { findFirst: vi.fn() };
-const tx = { sale, saleItem };
+const paymentMethod = { findMany: vi.fn() };
+const salePayment = { createMany: vi.fn() };
+const tx = { sale, saleItem, paymentMethod, salePayment };
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     sale,
     saleItem,
+    paymentMethod,
+    salePayment,
     product,
     customer,
     user,
@@ -88,12 +92,38 @@ describe("removeSaleItem", () => {
 });
 
 describe("finalizeSale / updateSaleHeader", () => {
+  const CASH = "cpm00000000000000000000001";
+  const CARD = "cpm00000000000000000000002";
+  const total = new Prisma.Decimal("37.50");
+
   it("refuses to finalize an empty sale", async () => {
-    sale.findFirst.mockResolvedValue({ id: "s1", number: 3, _count: { items: 0 } });
-    await expect(finalizeSale(OP, CO)).rejects.toMatchObject({ code: "empty_sale" });
-    sale.findFirst.mockResolvedValue({ id: "s1", number: 3, _count: { items: 2 } });
-    expect(await finalizeSale(OP, CO)).toBe(3);
-    expect(sale.update.mock.calls[0][0].data).toMatchObject({ status: "FINALIZADA" });
+    sale.findFirst.mockResolvedValue({ id: "s1", number: 3, total, _count: { items: 0 } });
+    await expect(finalizeSale(OP, CO, [{ methodId: CASH, amount: 5000n }])).rejects.toMatchObject({ code: "empty_sale" });
+  });
+
+  it("all cash: stores the payment snapshot and the change", async () => {
+    sale.findFirst.mockResolvedValue({ id: "s1", number: 3, total, _count: { items: 2 } });
+    paymentMethod.findMany.mockResolvedValue([{ id: CASH, name: "Dinheiro", kind: "DINHEIRO" }]);
+    sale.updateMany.mockResolvedValue({ count: 1 });
+    expect(await finalizeSale(OP, CO, [{ methodId: CASH, amount: 5000n }])).toEqual({ number: 3, change: "12.50" });
+    expect(paymentMethod.findMany.mock.calls[0][0].where).toEqual({ id: { in: [CASH] }, companyId: CO, active: true });
+    expect(salePayment.createMany.mock.calls[0][0].data).toEqual([
+      { saleId: "s1", seq: 1, paymentMethodId: CASH, methodName: "Dinheiro", kind: "DINHEIRO", amount: "50.00" },
+    ]);
+    expect(sale.updateMany.mock.calls[0][0]).toMatchObject({
+      where: { id: "s1", status: "ABERTA" },
+      data: { status: "FINALIZADA", changeAmount: "12.50" },
+    });
+  });
+
+  it("card over the total, short payment and foreign/inactive methods are refused", async () => {
+    sale.findFirst.mockResolvedValue({ id: "s1", number: 3, total, _count: { items: 2 } });
+    paymentMethod.findMany.mockResolvedValue([{ id: CARD, name: "Crédito", kind: "CREDITO" }]);
+    await expect(finalizeSale(OP, CO, [{ methodId: CARD, amount: 4000n }])).rejects.toMatchObject({ code: "payment_noncash_over" });
+    await expect(finalizeSale(OP, CO, [{ methodId: CARD, amount: 3000n }])).rejects.toMatchObject({ code: "payment_short" });
+    paymentMethod.findMany.mockResolvedValue([]); // other company or inactive
+    await expect(finalizeSale(OP, CO, [{ methodId: CARD, amount: 3750n }])).rejects.toMatchObject({ code: "payment_method_invalid" });
+    expect(salePayment.createMany).not.toHaveBeenCalled();
   });
 
   it("header requires an active seller and snapshots the customer name", async () => {
@@ -180,7 +210,7 @@ describe("company scoping", () => {
     expect(product.findFirst.mock.calls[0][0].where).toEqual({ id: "foreign", companyId: CO });
 
     sale.findFirst.mockResolvedValue(null);
-    await expect(finalizeSale(OP, CO)).rejects.toMatchObject({ code: "no_open_sale" });
+    await expect(finalizeSale(OP, CO, [{ methodId: "cpm00000000000000000000001", amount: 100n }])).rejects.toMatchObject({ code: "no_open_sale" });
     expect(sale.findFirst.mock.calls.at(-1)![0].where).toEqual({ operatorId: OP, companyId: CO, status: "ABERTA" });
   });
 

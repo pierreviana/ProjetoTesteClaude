@@ -1,4 +1,5 @@
 import "server-only";
+import { DEFAULT_PAYMENT_METHODS } from "@/lib/payment-methods/kinds";
 
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/lib/generated/prisma/client";
@@ -134,7 +135,11 @@ export async function getCompany(id: string): Promise<CompanySummary | null> {
 
 export async function createCompany(data: CompanyInput): Promise<string> {
   try {
-    const created = await prisma.company.create({ data, select: { id: true } });
+    // Every new company starts with the default payment methods (business-rules.md).
+    const created = await prisma.company.create({
+      data: { ...data, paymentMethods: { create: DEFAULT_PAYMENT_METHODS } },
+      select: { id: true },
+    });
     return created.id;
   } catch (error) {
     mapWriteError(error);

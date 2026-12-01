@@ -3,7 +3,9 @@
 import { refresh, updateTag } from "next/cache";
 import { requireCompanyContext } from "@/lib/auth/company";
 import { SaleError } from "@/lib/sales/errors";
-import { addSaleItem, cancelSale, finalizeSale, removeSaleItem, updateSaleHeader } from "@/lib/sales/repository";
+import { addSaleItem, cancelSale, finalizeSale, removeSaleItem, updateSaleHeader, type FinalizeResult } from "@/lib/sales/repository";
+import { finalizePaymentsSchema } from "@/lib/sales/payments-schema";
+import { formatPrice } from "@/lib/products/price";
 import { formToObject, saleHeaderSchema, saleItemSchema, toFieldErrors } from "@/lib/sales/schema";
 import { SALES_TAG } from "./cache-tags";
 import type { SaleActionState } from "./form-state";
@@ -62,17 +64,23 @@ export async function removeSaleItemAction(itemId: unknown): Promise<SaleActionS
   return { ok: true, at: Date.now() };
 }
 
-export async function finalizeSaleAction(): Promise<SaleActionState> {
+/** F2: closes my open sale with its payments ([{ methodId, amount }]). */
+export async function finalizeSaleAction(payments: unknown): Promise<SaleActionState> {
   const { session, company } = await requireCompanyContext();
-  let number: number;
+  const parsed = finalizePaymentsSchema.safeParse(payments);
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Pagamento inválido.", at: Date.now() };
+  }
+  let result: FinalizeResult;
   try {
-    number = await finalizeSale(session.user.id, company.id);
+    result = await finalizeSale(session.user.id, company.id, parsed.data);
   } catch (error) {
     return failure(error, "finalize");
   }
   updateTag(SALES_TAG); // the sale now appears in the listing
   refresh();
-  return { ok: true, message: `Venda ${String(number).padStart(6, "0")} finalizada.`, at: Date.now() };
+  const change = result.change !== "0.00" ? ` Troco: ${formatPrice(result.change)}.` : "";
+  return { ok: true, message: `Venda ${String(result.number).padStart(6, "0")} finalizada.${change}`, at: Date.now() };
 }
 
 export async function cancelSaleAction(): Promise<SaleActionState> {

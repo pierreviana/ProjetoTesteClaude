@@ -2,14 +2,19 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { goToScreenAction } from "../../_actions/navigation";
-import { cancelSaleAction, finalizeSaleAction, removeSaleItemAction } from "../actions";
+import { cancelSaleAction, removeSaleItemAction } from "../actions";
 import type { SaleActionState } from "../form-state";
+import { PaymentDialog, type PaymentMethodOption } from "./PaymentDialog";
 
 // Status bar + function-key legend (business-rules.md → Sales). Keys also work
 // as buttons (touch screens). F5 normally reloads the page: prevented here.
 
 export interface SaleCommandBarProps {
   hasItems: boolean;
+  /** Sale total, canonical "1234.50". */
+  total: string;
+  /** Active payment methods of the company (checkout). */
+  paymentMethods: PaymentMethodOption[];
 }
 
 const FOCUS_KEYS: Record<string, string> = { F3: "pdv-product", F4: "pdv-customer", F7: "pdv-seller", F8: "pdv-cpf" };
@@ -25,9 +30,10 @@ const LEGEND: { key: string; label: string }[] = [
   { key: "F8", label: "CPF" },
 ];
 
-export function SaleCommandBar({ hasItems }: SaleCommandBarProps) {
+export function SaleCommandBar({ hasItems, total, paymentMethods }: SaleCommandBarProps) {
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<SaleActionState | null>(null);
+  const [paying, setPaying] = useState(false);
 
   function run(key: string): void {
     if (pending) return;
@@ -41,8 +47,14 @@ export function SaleCommandBar({ hasItems }: SaleCommandBarProps) {
       return;
     }
     if (key === "F2") {
-      if (!window.confirm("Finalizar a venda?")) return;
-      startTransition(async () => setResult(await finalizeSaleAction()));
+      // Checkout: choose how it is paid (business-rules.md → Payment methods).
+      if (!hasItems) {
+        setResult({ ok: false, message: "Adicione ao menos um item antes de finalizar.", at: Date.now() });
+      } else if (paymentMethods.length === 0) {
+        setResult({ ok: false, message: "Cadastre ou ative uma forma de pagamento antes de finalizar.", at: Date.now() });
+      } else {
+        setPaying(true);
+      }
     } else if (key === "F5") {
       if (!window.confirm("Cancelar a venda inteira? Esta ação não pode ser desfeita.")) return;
       startTransition(async () => setResult(await cancelSaleAction()));
@@ -54,6 +66,7 @@ export function SaleCommandBar({ hasItems }: SaleCommandBarProps) {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
+      if (paying) return; // the payment dialog handles its own keys
       const key = event.key === "Escape" ? "ESC" : event.key;
       if (!LEGEND.some((entry) => entry.key === key)) return;
       event.preventDefault(); // F5 = reload, F3 = browser search...
@@ -74,6 +87,21 @@ export function SaleCommandBar({ hasItems }: SaleCommandBarProps) {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_auto]">
+      {paying ? (
+        <PaymentDialog
+          total={total}
+          methods={paymentMethods}
+          onClose={() => {
+            setPaying(false);
+            requestAnimationFrame(() => document.getElementById("pdv-product")?.focus());
+          }}
+          onDone={(done) => {
+            setPaying(false);
+            setResult(done);
+            requestAnimationFrame(() => document.getElementById("pdv-product")?.focus());
+          }}
+        />
+      ) : null}
       <p
         role="status"
         className={`flex min-h-14 items-center justify-center rounded-2xl px-5 text-center font-display text-base font-semibold ring-1 ${

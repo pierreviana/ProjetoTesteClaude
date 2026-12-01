@@ -5,6 +5,8 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import type { ProductUnitCode } from "@/lib/products/units";
 import { itemAmounts } from "./calc";
 import { scaledToString, stringToScaled } from "./decimal";
+import { checkPayments } from "./payments";
+import type { FinalizePaymentsInput } from "./payments-schema";
 import { SaleError } from "./errors";
 import { saleDateRange, type SaleFilters } from "./filters";
 import { resolveOrderBy, type SortState } from "@/lib/sorting";
@@ -43,6 +45,7 @@ export interface SaleView {
 export interface PdvProduct {
   id: string;
   name: string;
+  code: string | null;
   description: string | null;
   unit: ProductUnitCode;
   price: string;
@@ -132,7 +135,7 @@ export async function getPdvOptions(companyId: string): Promise<PdvOptions> {
       where: { companyId },
       orderBy: { name: "asc" },
       take: OPTIONS_LIMIT,
-      select: { id: true, name: true, description: true, unit: true, price: true },
+      select: { id: true, name: true, code: true, description: true, unit: true, price: true },
     }),
   ]);
   return { customers, sellers, products: products.map((product) => ({ ...product, price: product.price.toFixed(2) })) };
@@ -217,19 +220,60 @@ export async function removeSaleItem(operatorId: string, companyId: string, item
   });
 }
 
-export async function finalizeSale(operatorId: string, companyId: string): Promise<number> {
-  const sale = await prisma.sale.findFirst({
-    where: { operatorId, companyId, status: "ABERTA" },
-    select: { id: true, number: true, _count: { select: { items: true } } },
+export interface FinalizeResult {
+  number: number;
+  /** Change given back, "12.50" ("0.00" when none). */
+  change: string;
+}
+
+/**
+ * Closes the operator's open sale with its payments (business-rules.md →
+ * Payment methods). The total comes from the database; methods must be active
+ * methods of this company; name/kind are copied (snapshot).
+ */
+export async function finalizeSale(operatorId: string, companyId: string, payments: FinalizePaymentsInput): Promise<FinalizeResult> {
+  return prisma.$transaction(async (tx) => {
+    const sale = await tx.sale.findFirst({
+      where: { operatorId, companyId, status: "ABERTA" },
+      select: { id: true, number: true, total: true, _count: { select: { items: true } } },
+    });
+    if (!sale) throw new SaleError("no_open_sale");
+    if (sale._count.items === 0) throw new SaleError("empty_sale");
+
+    const ids = [...new Set(payments.map((payment) => payment.methodId))];
+    const methods = await tx.paymentMethod.findMany({
+      where: { id: { in: ids }, companyId, active: true },
+      select: { id: true, name: true, kind: true },
+    });
+    const byId = new Map(methods.map((method) => [method.id, method]));
+    if (methods.length !== ids.length) throw new SaleError("payment_method_invalid");
+
+    const lines = payments.map((payment) => ({ ...payment, method: byId.get(payment.methodId)! }));
+    const check = checkPayments(
+      stringToScaled(sale.total.toFixed(2), 2),
+      lines.map((line) => ({ kind: line.method.kind, amountCents: line.amount })),
+    );
+    if (!check.ok) throw new SaleError(check.error);
+
+    const change = scaledToString(check.changeCents, 2);
+    await tx.salePayment.createMany({
+      data: lines.map((line, index) => ({
+        saleId: sale.id,
+        seq: index + 1,
+        paymentMethodId: line.method.id,
+        methodName: line.method.name,
+        kind: line.method.kind,
+        amount: scaledToString(line.amount, 2),
+      })),
+    });
+    // Status guard: a concurrent finalize/cancel leaves 0 rows → nothing changes.
+    const { count } = await tx.sale.updateMany({
+      where: { id: sale.id, status: "ABERTA" },
+      data: { status: "FINALIZADA", finishedAt: new Date(), changeAmount: change },
+    });
+    if (count === 0) throw new SaleError("no_open_sale");
+    return { number: sale.number, change };
   });
-  if (!sale) throw new SaleError("no_open_sale");
-  if (sale._count.items === 0) throw new SaleError("empty_sale");
-  await prisma.sale.update({
-    where: { id: sale.id },
-    data: { status: "FINALIZADA", finishedAt: new Date() },
-    select: { id: true },
-  });
-  return sale.number;
 }
 
 export async function cancelSale(operatorId: string, companyId: string): Promise<number> {

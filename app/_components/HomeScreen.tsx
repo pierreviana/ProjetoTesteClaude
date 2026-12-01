@@ -42,6 +42,13 @@ const sections: readonly { screen: Screen; title: string; cta: string; gradient:
     icon: "M3 7.5 10 4l7 3.5v8L10 19l-7-3.5v-8ZM3 7.5 10 11l7-3.5M10 11v8",
   },
   {
+    screen: "pagamentos",
+    title: "Formas de pagamento",
+    cta: "Ver formas",
+    gradient: "from-emerald-600 to-lime-500",
+    icon: "M3 6h14v9H3V6Zm0 3h14M6 12h3",
+  },
+  {
     screen: "usuarios",
     title: "Usuários",
     cta: "Ver usuários",

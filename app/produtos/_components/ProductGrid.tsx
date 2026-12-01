@@ -23,6 +23,7 @@ export function ProductGrid({ products }: ProductGridProps) {
               description={product.description ?? undefined}
               media={<ProductThumbnail imageId={product.coverImageId} alt={product.name} size={88} />}
               details={[
+                ...(product.code ? [{ label: "Código", value: <span className="tabular-nums">{product.code}</span> }] : []),
                 {
                   label: `Por ${PRODUCT_UNIT_LABELS[product.unit].toLowerCase()}`,
                   value: <span className="tabular-nums">{formatPrice(product.price)}</span>,

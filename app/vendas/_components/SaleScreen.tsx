@@ -5,6 +5,7 @@ import { PRODUCT_UNIT_SHORT } from "@/lib/products/units";
 import { formatCpf } from "@/lib/sales/cpf";
 import { formatQuantity } from "@/lib/sales/decimal";
 import { getOpenSale, getPdvOptions } from "@/lib/sales/repository";
+import { getActivePaymentMethodsCached } from "../../pagamentos/data";
 import { RemoveItemButton } from "./RemoveItemButton";
 import { SaleCommandBar } from "./SaleCommandBar";
 import { SaleHeaderForm } from "./SaleHeaderForm";
@@ -23,7 +24,11 @@ const today = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", 
 
 export async function SaleScreen({ operator }: SaleScreenProps) {
   const { company } = await requireCompanyContext();
-  const [sale, options] = await Promise.all([getOpenSale(operator.id, company.id), getPdvOptions(company.id)]);
+  const [sale, options, paymentMethods] = await Promise.all([
+    getOpenSale(operator.id, company.id),
+    getPdvOptions(company.id),
+    getActivePaymentMethodsCached(company.id),
+  ]);
   const items = sale?.items ?? [];
   const number = sale ? String(sale.number).padStart(6, "0") : "nova";
 
@@ -108,7 +113,7 @@ export async function SaleScreen({ operator }: SaleScreenProps) {
       </div>
 
       {/* Row 5: status + shortcuts */}
-      <SaleCommandBar hasItems={items.length > 0} />
+      <SaleCommandBar hasItems={items.length > 0} total={sale?.total ?? "0.00"} paymentMethods={paymentMethods} />
 
       {/* Footer strip */}
       <footer className="flex flex-wrap gap-2 font-display text-xs text-gray-600">

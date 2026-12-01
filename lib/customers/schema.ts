@@ -14,6 +14,7 @@ const PHONE_ALLOWED = /^[\d\s().+-]*$/;
 const nameSchema = z
   .string({ error: "Informe o nome" })
   .trim()
+  .toUpperCase() // text fields are stored in uppercase (business-rules.md → Text in uppercase)
   .min(NAME_MIN, `O nome deve ter ao menos ${NAME_MIN} caracteres`)
   .max(NAME_MAX, `O nome deve ter no máximo ${NAME_MAX} caracteres`);
 

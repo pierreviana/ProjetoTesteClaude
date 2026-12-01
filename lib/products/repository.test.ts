@@ -25,7 +25,7 @@ const { listProducts, listAllProducts, getProduct, getProductImage, createProduc
 
 const CO = "ccompany00000000000000001";
 const decimal = (value: string) => new Prisma.Decimal(value);
-const input = { name: "Café", description: null, price: "10.00", unit: "KG" as const };
+const input = { name: "Café", code: null, description: null, price: "10.00", unit: "KG" as const };
 const png = { mimeType: "image/png" as const, size: 3, data: new Uint8Array([1, 2, 3]) };
 
 beforeEach(() => {
@@ -73,7 +73,7 @@ describe("listProducts", () => {
     const result = await listProducts({ companyId: CO, query: " caf ", page: 2 });
     const args = product.findMany.mock.calls[0][0];
     expect(args).toMatchObject({
-      where: { AND: [{ companyId: CO }, { name: { contains: "caf", mode: "insensitive" } }] },
+      where: { AND: [{ companyId: CO }, { OR: [{ name: { contains: "caf", mode: "insensitive" } }, { code: { contains: "caf", mode: "insensitive" } }] }] },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: 10,
       take: 10,

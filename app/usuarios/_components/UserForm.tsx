@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
+import { RequiredNote } from "@/components/ui/RequiredNote";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { goToScreenAction } from "../../_actions/navigation";
@@ -57,14 +58,16 @@ export function UserForm({ action, defaultValues = EMPTY, submitLabel, isEdit = 
 
   return (
     <form action={formAction} noValidate className="flex max-w-xl flex-col gap-5 rounded-2xl bg-white p-6 ring-1 ring-gray-100 sm:p-8">
+      <RequiredNote />
       {message ? (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 ring-1 ring-red-100">
           {message}
         </p>
       ) : null}
 
-      <FormField id="name" label="Nome" errors={errors?.name}>
+      <FormField id="name" label="Nome" required errors={errors?.name}>
         <Input
+          uppercase
           id="name"
           name="name"
           autoComplete="name"
@@ -76,7 +79,7 @@ export function UserForm({ action, defaultValues = EMPTY, submitLabel, isEdit = 
         />
       </FormField>
 
-      <FormField id="email" label="E-mail (login)" errors={errors?.email}>
+      <FormField id="email" label="E-mail (login)" required errors={errors?.email}>
         <Input
           id="email"
           name="email"
@@ -92,6 +95,7 @@ export function UserForm({ action, defaultValues = EMPTY, submitLabel, isEdit = 
       <FormField
         id="password"
         label={isEdit ? "Nova senha" : "Senha"}
+        required={!isEdit}
         hint={isEdit ? "Deixe em branco para manter a senha atual. Mínimo de 8 caracteres." : "Mínimo de 8 caracteres."}
         errors={errors?.password}
       >
@@ -107,7 +111,7 @@ export function UserForm({ action, defaultValues = EMPTY, submitLabel, isEdit = 
         />
       </FormField>
 
-      <FormField id="passwordConfirm" label="Confirme a senha" errors={errors?.passwordConfirm}>
+      <FormField id="passwordConfirm" label="Confirme a senha" required={!isEdit} errors={errors?.passwordConfirm}>
         <Input
           id="passwordConfirm"
           name="passwordConfirm"
@@ -141,7 +145,7 @@ export function UserForm({ action, defaultValues = EMPTY, submitLabel, isEdit = 
       {companies ? (
         <fieldset className="grid gap-4 rounded-2xl p-4 ring-1 ring-gray-100 sm:grid-cols-2">
           <legend className="px-1 font-display text-sm font-medium text-ink">Perfil de acesso</legend>
-          <FormField id="role" label="Perfil" errors={errors?.role}>
+          <FormField id="role" label="Perfil" required errors={errors?.role}>
             <Select
               key={values.role}
               id="role"
@@ -155,7 +159,7 @@ export function UserForm({ action, defaultValues = EMPTY, submitLabel, isEdit = 
             </Select>
           </FormField>
           {role === "EMPRESA" ? (
-            <FormField id="companyId" label="Empresa" errors={errors?.companyId}>
+            <FormField id="companyId" label="Empresa" required errors={errors?.companyId}>
               <Select key={values.companyId} id="companyId" name="companyId" defaultValue={values.companyId} disabled={isSelf} invalid={Boolean(errors?.companyId)}>
                 <option value="" disabled>
                   Selecione…

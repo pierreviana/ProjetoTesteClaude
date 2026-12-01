@@ -49,7 +49,7 @@ describe("authentication", () => {
   it("every action requires a session before touching data", async () => {
     requireSession.mockRejectedValue(Object.assign(new Error("redirect"), { url: "/" }));
     await expect(addSaleItemAction(idle, form({ productId: PRODUCT, quantity: "1" }))).rejects.toMatchObject({ url: "/" });
-    await expect(finalizeSaleAction()).rejects.toMatchObject({ url: "/" });
+    await expect(finalizeSaleAction([])).rejects.toMatchObject({ url: "/" });
     await expect(cancelSaleAction()).rejects.toMatchObject({ url: "/" });
     await expect(removeSaleItemAction(null)).rejects.toMatchObject({ url: "/" });
     await expect(updateSaleHeaderAction(idle, form({ sellerId: ME }))).rejects.toMatchObject({ url: "/" });
@@ -109,12 +109,23 @@ describe("item removal, finalize and cancel", () => {
     expect(repo.removeSaleItem).toHaveBeenCalledTimes(1);
   });
 
-  it("finalize reports the padded sale number; empty sale is refused", async () => {
-    repo.finalizeSale.mockResolvedValue(42);
-    expect(await finalizeSaleAction()).toMatchObject({ ok: true, message: "Venda 000042 finalizada." });
+  it("finalize validates the payments, reports the number and the change", async () => {
+    const payments = [{ methodId: "cpm00000000000000000000001", amount: "50,00" }];
+    repo.finalizeSale.mockResolvedValue({ number: 42, change: "12.50" });
+    expect(await finalizeSaleAction(payments)).toMatchObject({ ok: true, message: "Venda 000042 finalizada. Troco: R$ 12,50." });
+    expect(repo.finalizeSale).toHaveBeenCalledWith(ME, COMPANY, [{ methodId: "cpm00000000000000000000001", amount: 5000n }]);
     expect(updateTag).toHaveBeenCalledWith("sales"); // shows up in the listing
+    repo.finalizeSale.mockResolvedValue({ number: 43, change: "0.00" });
+    expect(await finalizeSaleAction(payments)).toMatchObject({ ok: true, message: "Venda 000043 finalizada." });
     repo.finalizeSale.mockRejectedValue(new SaleError("empty_sale"));
-    expect(await finalizeSaleAction()).toMatchObject({ ok: false, message: "Adicione ao menos um item antes de finalizar." });
+    expect(await finalizeSaleAction(payments)).toMatchObject({ ok: false, message: "Adicione ao menos um item antes de finalizar." });
+  });
+
+  it("finalize without (or with forged) payments never reaches the repository", async () => {
+    expect(await finalizeSaleAction([])).toMatchObject({ ok: false, message: "Informe a forma de pagamento" });
+    expect(await finalizeSaleAction([{ methodId: "x", amount: "1,00" }])).toMatchObject({ ok: false });
+    expect(await finalizeSaleAction("not-an-array")).toMatchObject({ ok: false });
+    expect(repo.finalizeSale).not.toHaveBeenCalled();
   });
 
   it("cancel reports the sale number", async () => {

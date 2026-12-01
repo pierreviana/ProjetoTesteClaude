@@ -4,7 +4,9 @@ import { useActionState } from "react";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
+import { RequiredNote } from "@/components/ui/RequiredNote";
 import { Input } from "@/components/ui/Input";
+import { MaskedInput } from "@/components/ui/MaskedInput";
 import { goToScreenAction } from "../../_actions/navigation";
 import { initialCustomerFormState, type CustomerFormState } from "../form-state";
 
@@ -48,14 +50,16 @@ export function CustomerForm({ action, defaultValues = EMPTY, submitLabel }: Cus
 
   return (
     <form action={formAction} noValidate className="flex max-w-xl flex-col gap-5 rounded-2xl bg-white p-6 ring-1 ring-gray-100 sm:p-8">
+      <RequiredNote />
       {message ? (
         <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 ring-1 ring-red-100">
           {message}
         </p>
       ) : null}
 
-      <FormField id="name" label="Nome" errors={errors?.name}>
+      <FormField id="name" label="Nome" required errors={errors?.name}>
         <Input
+          uppercase
           id="name"
           name="name"
           autoComplete="name"
@@ -67,7 +71,7 @@ export function CustomerForm({ action, defaultValues = EMPTY, submitLabel }: Cus
         />
       </FormField>
 
-      <FormField id="email" label="E-mail" errors={errors?.email}>
+      <FormField id="email" label="E-mail" required errors={errors?.email}>
         <Input
           id="email"
           name="email"
@@ -86,11 +90,13 @@ export function CustomerForm({ action, defaultValues = EMPTY, submitLabel }: Cus
         hint="DDD + número, 10 ou 11 dígitos"
         errors={errors?.phone}
       >
-        <Input
+        <MaskedInput
+          mask="phone"
           id="phone"
           name="phone"
           type="tel"
           inputMode="tel"
+          maxLength={15}
           autoComplete="tel"
           placeholder="(11) 98765-4321"
           defaultValue={values.phone}

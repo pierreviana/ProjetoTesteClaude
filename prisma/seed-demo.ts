@@ -111,7 +111,7 @@ async function main(): Promise<void> {
   try {
     for (const [seedIndex, seed] of SEEDS.entries()) {
       const company = await prisma.company.findFirst({
-        where: { OR: [{ tradeName: seed.match }, { legalName: seed.match }] },
+        where: { OR: [{ tradeName: { equals: seed.match, mode: "insensitive" } }, { legalName: { equals: seed.match, mode: "insensitive" } }] },
         select: { id: true },
       });
       if (!company) {
@@ -144,8 +144,8 @@ async function main(): Promise<void> {
         const email = `${slug(user.name)}.${seed.key}@example.com`;
         await prisma.user.upsert({
           where: { email },
-          create: { name: user.name, email, passwordHash, active: user.active ?? true, role: "EMPRESA", companyId },
-          update: { name: user.name, active: user.active ?? true, role: "EMPRESA", companyId },
+          create: { name: user.name.toUpperCase(), email, passwordHash, active: user.active ?? true, role: "EMPRESA", companyId },
+          update: { name: user.name.toUpperCase(), active: user.active ?? true, role: "EMPRESA", companyId },
         });
       }
 

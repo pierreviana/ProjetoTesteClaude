@@ -109,7 +109,7 @@ describe("createCustomerAction", () => {
     repo.createCustomer.mockResolvedValue({});
     await expect(createCustomerAction(idle, validForm())).rejects.toMatchObject({ url: "/", screen: "clientes" });
     expect(repo.createCustomer).toHaveBeenCalledWith(COMPANY, {
-      name: "Maria Silva",
+      name: "MARIA SILVA",
       email: "maria@example.com",
       phone: "11987654321",
       active: true,

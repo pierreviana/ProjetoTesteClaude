@@ -2,7 +2,7 @@ import "server-only";
 
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/lib/generated/prisma/client";
-import { ProductNotFoundError } from "./errors";
+import { ProductNotFoundError, DuplicateProductCodeError } from "./errors";
 import type { ValidImage } from "./images";
 import type { ProductFilters } from "./filters";
 import type { ProductInput } from "./schema";
@@ -23,6 +23,7 @@ export interface ProductImageRef {
 export interface ProductListItem {
   id: string;
   name: string;
+  code: string | null;
   description: string | null;
   price: string;
   unit: ProductUnitCode;
@@ -32,6 +33,7 @@ export interface ProductListItem {
 export interface ProductDetail {
   id: string;
   name: string;
+  code: string | null;
   description: string | null;
   price: string;
   unit: ProductUnitCode;
@@ -75,6 +77,7 @@ export interface ListProductsParams {
 // Sortable columns (allowlist).
 const SORTS = {
   nome: (dir) => [{ name: dir }],
+  codigo: (dir) => [{ code: { sort: dir, nulls: "last" } }],
   descricao: (dir) => [{ description: { sort: dir, nulls: "last" } }],
   unidade: (dir) => [{ unit: dir }],
   valor: (dir) => [{ price: dir }],
@@ -91,7 +94,7 @@ function isNotFound(error: unknown): boolean {
 function productWhere(companyId: string, query?: string, filters: ProductFilters = {}): Prisma.ProductWhereInput {
   const term = query?.trim() ?? "";
   const conditions: Prisma.ProductWhereInput[] = [{ companyId }];
-  if (term) conditions.push({ name: { contains: term, mode: "insensitive" } });
+  if (term) conditions.push({ OR: [{ name: { contains: term, mode: "insensitive" } }, { code: { contains: term, mode: "insensitive" } }] });
   if (filters.unidade) conditions.push({ unit: filters.unidade });
   // Canonical decimal strings ("1234.50") are passed as-is: no float rounding.
   if (filters.precoMin) conditions.push({ price: { gte: filters.precoMin } });
@@ -120,7 +123,7 @@ export async function listAllProducts(
       where,
       orderBy: productOrder(sort),
       take: limit,
-      select: { name: true, unit: true, price: true },
+      select: { name: true, code: true, unit: true, price: true },
     }),
     prisma.product.count({ where }),
   ]);
@@ -140,6 +143,7 @@ export async function listProducts({ companyId, query, page = 1, filters = {}, s
       select: {
         id: true,
         name: true,
+        code: true,
         description: true,
         price: true,
         unit: true,
@@ -153,6 +157,7 @@ export async function listProducts({ companyId, query, page = 1, filters = {}, s
     items: rows.map((row) => ({
       id: row.id,
       name: row.name,
+      code: row.code,
       description: row.description,
       price: row.price.toFixed(2),
       unit: row.unit,
@@ -171,6 +176,7 @@ export async function getProduct(companyId: string, id: string): Promise<Product
     select: {
       id: true,
       name: true,
+      code: true,
       description: true,
       price: true,
       unit: true,
@@ -189,7 +195,21 @@ export async function getProductImage(companyId: string, id: string): Promise<Pr
   });
 }
 
+/** P2002 on (companyId, code): the code already belongs to another product. */
+function isDuplicateCode(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+}
+
 export async function createProduct(companyId: string, data: ProductInput, images: ImageSlotChange[]): Promise<string> {
+  try {
+    return await insertProduct(companyId, data, images);
+  } catch (error) {
+    if (isDuplicateCode(error)) throw new DuplicateProductCodeError();
+    throw error;
+  }
+}
+
+async function insertProduct(companyId: string, data: ProductInput, images: ImageSlotChange[]): Promise<string> {
   const created = await prisma.product.create({
     data: {
       ...data,
@@ -241,6 +261,7 @@ export async function updateProduct(
     });
   } catch (error) {
     if (isNotFound(error)) throw new ProductNotFoundError(id);
+    if (isDuplicateCode(error)) throw new DuplicateProductCodeError();
     throw error;
   }
 }
