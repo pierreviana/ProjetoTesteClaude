@@ -32,8 +32,15 @@ ask before assuming any of them. Limits below verified against the Vercel docs
 - Migrations: `./node_modules/.bin/prisma migrate deploy` with `DIRECT_URL`
   pointing at the production DB — **only with the developer's explicit
   authorization, naming the database** (same rule as local migrations).
-- First user: `npm run db:seed` with a strong, new `SEED_ADMIN_PASSWORD`.
-  Never run `db:seed:demo` against production.
+- Production values live in `.env.neon` (gitignored, never read by the agent):
+  `DIRECT_URL` + `SEED_ADMIN_PASSWORD`; commands load it with
+  `node --env-file=.env.neon ...` (it wins over `.env`, which stays local).
+  - migrate: `node --env-file=.env.neon ./node_modules/.bin/prisma migrate deploy`
+  - admin: `SEED_ADMIN_ONLY=1 node --env-file=.env.neon --import tsx prisma/seed.ts`
+- Never run the full seed or `db:seed:demo` against production.
+- Applied on 2026-11-30 (authorized by the developer): Neon `neondb`
+  (sa-east-1), all 6 migrations + the global admin. The migration also created
+  "Empresa Padrão" with a placeholder CNPJ/address — edit it in the app.
 
 ## Environment variables on Vercel
 

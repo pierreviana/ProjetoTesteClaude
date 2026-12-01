@@ -10,6 +10,8 @@
 // - Idempotent: customers upsert by email, products by a fixed seed id, so
 //   running it twice does not duplicate rows.
 // - All emails use example.com (reserved for documentation) — no real people.
+// - SEED_ADMIN_ONLY=1 (production, agent_docs/deploy.md): only the admin and
+//   the global promotions — no fictitious customers/products.
 // - Does not import lib/prisma.ts: that module is `server-only` (Next.js only).
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -53,8 +55,18 @@ async function main(): Promise<void> {
   const connectionString = process.env.DIRECT_URL ?? process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is not set");
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  const adminOnly = process.env.SEED_ADMIN_ONLY === "1";
 
   try {
+    if (!adminOnly) await seedDemoRegistry(prisma);
+    await seedAdmins(prisma);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+async function seedDemoRegistry(prisma: PrismaClient): Promise<void> {
+  {
     await prisma.company.upsert({
       where: { id: DEFAULT_COMPANY_ID },
       create: {
@@ -83,6 +95,16 @@ async function main(): Promise<void> {
       const data = createProductSchema.parse(raw);
       await prisma.product.upsert({ where: { id }, create: { id, ...data, companyId: DEFAULT_COMPANY_ID }, update: data });
     }
+    const [customerTotal, productTotal] = await Promise.all([prisma.customer.count(), prisma.product.count()]);
+    console.log(
+      `Seed ok: ${customers.length} customers and ${products.length} products upserted ` +
+        `(${customerTotal} customers, ${productTotal} products in the tables).`,
+    );
+  }
+}
+
+async function seedAdmins(prisma: PrismaClient): Promise<void> {
+  {
 
     // Dev admin: .env is the source of truth, so re-running resets its password.
     const adminEmail = process.env.SEED_ADMIN_EMAIL;
@@ -118,14 +140,6 @@ async function main(): Promise<void> {
       const { count } = await prisma.user.updateMany({ where: { email }, data: { role: "GLOBAL", companyId: null } });
       console.log(count ? `Seed ok: ${email} is a global administrator.` : `Seed: ${email} not found — not promoted.`);
     }
-
-    const [customerTotal, productTotal] = await Promise.all([prisma.customer.count(), prisma.product.count()]);
-    console.log(
-      `Seed ok: ${customers.length} customers and ${products.length} products upserted ` +
-        `(${customerTotal} customers, ${productTotal} products in the tables).`,
-    );
-  } finally {
-    await prisma.$disconnect();
   }
 }
 
