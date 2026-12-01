@@ -38,6 +38,12 @@ ask before assuming any of them. Limits below verified against the Vercel docs
   - migrate: `node --env-file=.env.neon ./node_modules/.bin/prisma migrate deploy`
   - admin: `SEED_ADMIN_ONLY=1 node --env-file=.env.neon --import tsx prisma/seed.ts`
 - Never run the full seed or `db:seed:demo` against production.
+- Sample data (developer's request, 2026-12-01): `prisma/seed-sample.ts`
+  (needs `SEED_DEMO_PASSWORD` in `.env.neon`) — 9 extra empty companies and,
+  in "Empresa Padrão", 10 customers, 50 products, 10 users, 20 closed sales.
+  Applied to Neon `neondb` on 2026-12-01 with authorization. Idempotent.
+- Direct DB writes bypass `updateTag`: if a list looks stale on Vercel,
+  redeploy (cache entries live per deployment).
 - Applied on 2026-11-30 (authorized by the developer): Neon `neondb`
   (sa-east-1), all 6 migrations + the global admin. The migration also created
   "Empresa Padrão" with a placeholder CNPJ/address — edit it in the app.

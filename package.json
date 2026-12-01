@@ -14,7 +14,8 @@
     "test:watch": "vitest",
     "postinstall": "prisma generate",
     "db:seed": "prisma db seed",
-    "db:seed:demo": "node --import tsx prisma/seed-demo.ts"
+    "db:seed:demo": "node --import tsx prisma/seed-demo.ts",
+    "db:seed:sample": "node --import tsx prisma/seed-sample.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
