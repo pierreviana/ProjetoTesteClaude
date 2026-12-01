@@ -10,7 +10,7 @@ building with Claude Code — it is a sandbox, not a production product.
 
 - **Framework:** Next.js 16.4 (App Router, Turbopack as default bundler, Cache Components enabled)
 - **Runtime:** Node.js 26 LTS (Node 24 is Maintenance LTS — still works, but target 26)
-- **Language:** TypeScript 7 (strict mode)
+- **Language:** TypeScript 6.0 (strict mode). TypeScript 7.0 ships no compiler API, which typescript-eslint (<6.1) and the Next.js build type-check need — revisit with 7.1 (verified 2026-12-01).
 - **Styling:** Tailwind CSS v4
 - **ORM/Database:** Prisma 7.x (latest stable — 8.x is still a release candidate) + PostgreSQL
 - **Deploy:** Vercel
